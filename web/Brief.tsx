@@ -86,6 +86,7 @@ export default function BriefPage({ id }: { id: number }) {
   const [tab, setTab] = useState<Tab>('Details')
   const [open, setOpen] = useState<string[]>([])
   const [allTerms, setAllTerms] = useState(false) // 3 terms per team on the page, the rest one tap away
+  const [allMet, setAllMet] = useState(false) // must-haves already met stay one tap away; the open ones always show
   const reload = useCallback(
     () =>
       api
@@ -416,6 +417,28 @@ export default function BriefPage({ id }: { id: number }) {
               )}
             </p>
 
+          <section id="sec-dates" aria-labelledby="dates-h" className="flex flex-col gap-2">
+            <h2 id="dates-h" className="text-base font-semibold">
+              Key dates <span className="text-xs font-normal text-muted-foreground">your time ({b.zones.ae.label}) first</span>
+            </h2>
+            <Card className="gap-0 px-4 py-1">
+              {b.deadlines.length ? (
+                b.deadlines.map((d) => (
+                  <Row key={d.key} className={d.done ? 'text-muted-foreground line-through' : undefined}>
+                    <span className="w-20 flex-none"><Chip tone={d.days <= 14 ? 'amber' : 'grey'}>{days(d.days)}</Chip></span>
+                    <span className="min-w-0 flex-[1_1_12rem]">
+                      <b>{d.name}</b>
+                      <span className="block text-xs text-muted-foreground">{when(d, b)}{d.moved_from && ` · moved, was ${d.moved_from}`}</span>
+                    </span>
+                    <Src src={d.src} />
+                  </Row>
+                ))
+              ) : (
+                <Empty>No upcoming deadlines as of {b.as_of}.</Empty>
+              )}
+            </Card>
+          </section>
+
           <section id="sec-gonogo" aria-labelledby="bid-h" className="flex flex-col gap-2">
             <h2 id="bid-h" className="text-base font-semibold">Should we bid?</h2>
             <Card className="flex-row flex-wrap items-center gap-2 px-4 py-3">
@@ -425,13 +448,50 @@ export default function BriefPage({ id }: { id: number }) {
                 {checks.length > 0 && <span> · check {checks.map((k) => k.id).join(', ')} before bidding</span>}
               </span>
               <Badge variant="outline">Sample Orbit data</Badge>
+              {b.fit.items.length > 0 && (
+                <div id="sec-knockouts" className="flex basis-full flex-col">
+                  <span className="pt-1 text-xs text-muted-foreground">Must-haves ({b.fit.labels.join(', ')}: pass or fail)</span>
+                  {b.fit.items.filter((k) => allMet || k.status !== 'Met').map((k) => (
+                    <Row key={k.id}>
+                      <Chip tone={k.status === 'Met' ? 'green' : 'amber'}>{k.status}</Chip>
+                      <span className="line-clamp-2 min-w-0 flex-[1_1_12rem]"><b>{k.id}</b> {k.text}</span>
+                      <Chip tone="red">{k.priority}</Chip>
+                      <Src src={k.src} />
+                    </Row>
+                  ))}
+                  {b.fit.items.some((k) => k.status === 'Met') && (
+                    <Button variant="ghost" size="sm" className="self-start px-0" aria-expanded={allMet} onClick={() => setAllMet(!allMet)}>
+                      {allMet ? 'Hide the met ones' : `Show ${b.fit.items.filter((k) => k.status === 'Met').length} met (${b.fit.items.filter((k) => k.status === 'Met').map((k) => k.id).join(', ')})`}
+                    </Button>
+                  )}
+                </div>
+              )}
             </Card>
             {b.headline[0] && (
               <p data-row>
                 {b.headline[0].label}: <b>{b.headline[0].value}</b> <Src src={b.headline[0].src} />
               </p>
             )}
+          </section>
 
+          <section id="sec-scoring" aria-labelledby="score-h" className="flex flex-col gap-2">
+            <h2 id="score-h" className="text-base font-semibold">How {buyer} scores</h2>
+            <Card className="gap-0 px-4 py-1">
+              {b.scoring.length ? (
+                b.scoring.map((sc, i) => (
+                  <Row key={i}>
+                    <b className="w-10 flex-none text-right">{sc.weight_pct}%</b>
+                    <span className="min-w-0 flex-[1_1_12rem]">
+                      {sc.criterion}
+                      <span className="block text-xs text-muted-foreground">{sc.where_assessed}</span>
+                    </span>
+                    <Src src={sc.src} />
+                  </Row>
+                ))
+              ) : (
+                <Empty>No scoring weights found.</Empty>
+              )}
+            </Card>
           </section>
 
           <section id="sec-wants" aria-labelledby="wants-h" className="flex flex-col gap-2">
@@ -513,7 +573,7 @@ export default function BriefPage({ id }: { id: number }) {
               <AccordionTrigger className="text-sm font-semibold hover:no-underline">
                 <span className="flex-1">
                   Full brief
-                  <span className="block text-xs font-normal text-muted-foreground">All deadlines and watch-outs, knock-outs, scoring, team questions, deal plan, {b.requirements.total} requirements, timeline, sources</span>
+                  <span className="block text-xs font-normal text-muted-foreground">Done ticks and passed dates, all watch-outs, team questions, deal plan, {b.requirements.total} requirements, timeline, sources</span>
                 </span>
               </AccordionTrigger>
               <AccordionContent forceMount className="flex flex-col gap-3">
@@ -546,45 +606,6 @@ export default function BriefPage({ id }: { id: number }) {
 
                 <Fold id="watch-all" title="All watch-outs" count={b.watch.length}>
                   {b.watch.map(watchRow)}
-                </Fold>
-
-                <Fold id="knockouts" title="Knock-outs" count={b.fit.total}>
-                  {b.fit.items.length ? (
-                    b.fit.items.map((k) => (
-                      <Row key={k.id}>
-                        <Chip tone={k.status === 'Met' ? 'green' : 'amber'}>{k.status}</Chip>
-                        <span className="min-w-0 basis-full [overflow-wrap:anywhere]">
-                          <b>{k.id}</b> {k.text}
-                        </span>
-                        <Chip tone="red">{k.priority}</Chip>
-                        <Src src={k.src} />
-                      </Row>
-                    ))
-                  ) : (
-                    <Empty>No pass-or-fail requirements found.</Empty>
-                  )}
-                  <div className="text-xs text-muted-foreground">{b.fit.labels.join(', ')}: pass or fail</div>
-                </Fold>
-
-                <Fold id="scoring" title={`How ${buyer} scores`} count={b.scoring.length}>
-                  {b.scoring.length ? (
-                    b.scoring.map((s, i) => (
-                      <div data-row className="mt-2" key={i}>
-                        <div className="flex gap-2">
-                          <span className="flex-1">{s.criterion}</span>
-                          <b>{s.weight_pct}%</b>
-                        </div>
-                        <div className="my-1 h-1.5 rounded-full bg-muted">
-                          <div className="h-1.5 rounded-full bg-primary" style={{ width: `${Math.min(100, s.weight_pct * 4)}%` }} />
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {s.where_assessed} <Src src={s.src} />
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <Empty>No scoring weights found.</Empty>
-                  )}
                 </Fold>
 
                 <Fold id="deadlines" title="All deadlines" count={b.deadlines.length}>

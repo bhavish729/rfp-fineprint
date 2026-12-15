@@ -26,6 +26,7 @@ import { Label } from '@/components/ui/label'
 export const SECTIONS = {
   top: 'Your top 3',
   buyer: 'Buyer and why now',
+  dates: 'Key dates',
   gonogo: 'Should we bid?',
   wants: 'Who wants what',
   terms: 'Unusual terms',
