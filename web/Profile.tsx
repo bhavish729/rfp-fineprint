@@ -6,7 +6,7 @@ import { signOut, type Persona } from './user.ts'
 import { Avatar } from './ui.tsx'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { Lock, LogOut, Undo2 } from 'lucide-react'
+import { Lock, LogOut, RotateCcw, Undo2 } from 'lucide-react'
 
 export const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal Desk terms', team: 'Team' }
 /** Tells the brief page and the chat that a preference was undone here, so they reload. */
@@ -99,9 +99,21 @@ export function ProfileSheet({ me, brief }: { me: Persona; brief?: Brief; propos
           </div>
           <LearnedList items={items} undo={undo} empty="Nothing yet. Ask the chat to change something and approve it." />
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock aria-hidden="true" className="size-3" /> Facts and the buyer's priority labels never change.</p>
-          <Button variant="outline" size="sm" className="self-start" onClick={() => (setOpen(false), signOut())}>
-            <LogOut data-icon="inline-start" /> Switch user
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" size="sm" onClick={() => (setOpen(false), signOut())}>
+              <LogOut data-icon="inline-start" /> Switch user
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                window.confirm(`Reset ${me.name}? This forgets everything learned (rules, chat history, feedback) and unticks Done. Deals stay.`) &&
+                api.resetMe().then(() => location.reload())
+              }
+            >
+              <RotateCcw data-icon="inline-start" /> Reset
+            </Button>
+          </div>
         </div>
       </SheetContent>
     </Sheet>

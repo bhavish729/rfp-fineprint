@@ -10,7 +10,7 @@ import { createCopilotEndpoint } from '@copilotkit/runtime/v2/hono'
 import { z } from 'zod'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
-import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS, logChat, topSuggestions, clearChat, userById, type User } from './db.ts'
+import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS, logChat, topSuggestions, clearChat, resetUser, userById, type User } from './db.ts'
 import { userMw, own, NotFound } from './auth.ts'
 import { expandUploads, tabular, ACCEPTED, UPLOAD_MAX_FILES, type Upload } from './parse.ts'
 import { runPipeline, proposalRow } from './pipeline.ts'
@@ -191,6 +191,8 @@ app.post('/api/chat-suggestions', async (c) => {
   return c.json({ stored: logChat(c.get('user').id, pid, String(b.text ?? '')) })
 })
 app.delete('/api/chat-suggestions', (c) => (clearChat(c.get('user').id), c.json({ ok: true })))
+// Reset the signed-in AE: learned rules, chat history, feedback and Done ticks go; deals stay.
+app.post('/api/me/reset', (c) => (resetUser(c.get('user').id), c.json({ ok: true })))
 
 app.get('/api/health', (c) => c.json({ model: MODEL, key: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) }))
 

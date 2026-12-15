@@ -184,3 +184,11 @@ export function topSuggestions(userId: number, n = 3, proposalId?: number): { su
   return { suggestions: [...learned, ...STARTERS.filter((d) => !have.has(norm(d)))].slice(0, n), learned: learned.length }
 }
 export const clearChat = (userId: number) => (run('DELETE FROM chat_log WHERE user_id = ?', userId), run('DELETE FROM chat_obs WHERE user_id = ?', userId))
+
+/** "Reset": forget everything this AE taught or ticked, keep their deals and the demo date. Touches no other user. */
+export function resetUser(userId: number) {
+  run("DELETE FROM preferences WHERE user_id = ? AND key <> 'as_of'", userId)
+  clearChat(userId)
+  run('DELETE FROM fact_feedback WHERE user_id = ?', userId)
+  run('DELETE FROM tasks WHERE proposal_id IN (SELECT id FROM proposals WHERE user_id = ?)', userId)
+}

@@ -79,5 +79,7 @@ export const api = {
   chipSuggestions: (proposal?: number) => j<{ suggestions: string[]; learned: number }>(fetch('/api/chat-suggestions' + (proposal ? `?proposal=${proposal}` : ''))),
   logChat: (proposal_id: number, text: string) => j<{ stored: boolean }>(fetch('/api/chat-suggestions', json('POST', { proposal_id, text }))),
   clearChat: () => j<{ ok: true }>(fetch('/api/chat-suggestions', { method: 'DELETE' })),
+  /** Forget everything the signed-in AE taught or ticked; their deals stay. */
+  resetMe: () => j<{ ok: true }>(fetch('/api/me/reset', { method: 'POST' })),
   undoPref: (id: number) => j<{ ok: true }>(fetch(`/api/preferences/${id}`, { method: 'DELETE' })),
 }
