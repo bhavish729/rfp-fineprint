@@ -1,9 +1,9 @@
 // The five checks from the PRD, run against what the pipeline actually stored for the Acme Co package.
-// Usage: pnpm check [proposalId]   (defaults to the newest ready proposal). Exits 1 if any check fails.
+// Usage: pnpm check [proposalId]   (defaults to the newest ready Acme Co proposal: these checks are written for that package). Exits 1 if any check fails.
 import { all, get } from './db.ts'
 import { buildBrief } from './brief.ts'
 
-const pid = Number(process.argv[2]) || get<{ id: number }>("SELECT id FROM proposals WHERE status = 'ready' ORDER BY id DESC")?.id
+const pid = Number(process.argv[2]) || get<{ id: number }>("SELECT id FROM proposals WHERE status = 'ready' AND name LIKE '%Acme%' ORDER BY id DESC")?.id
 if (!pid) {
   console.error('No ready proposal. Upload the Acme package first.')
   process.exit(1)
