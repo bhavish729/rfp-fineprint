@@ -10,7 +10,8 @@ import { createCopilotEndpoint } from '@copilotkit/runtime/v2/hono'
 import { z } from 'zod'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
-import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS, logChat, topSuggestions, clearChat } from './db.ts'
+import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS, logChat, topSuggestions, clearChat, userById, type User } from './db.ts'
+import { userMw, own, NotFound } from './auth.ts'
 import { expandUploads, tabular, ACCEPTED, UPLOAD_MAX_FILES, type Upload } from './parse.ts'
 import { runPipeline, proposalRow } from './pipeline.ts'
 import { buildBrief } from './brief.ts'
@@ -19,13 +20,7 @@ import { source } from './source.ts'
 import { metricsRoute } from './metrics.ts'
 import { MODEL } from './extract.ts'
 
-const app = new Hono()
-const id = (s: string) => {
-  const n = Number(s)
-  if (!Number.isInteger(n) || !proposalRow(n)) throw new NotFound()
-  return n
-}
-class NotFound extends Error {}
+const app = new Hono<{ Variables: { user: User } }>()
 app.onError((e, c) => {
   if (e instanceof HTTPException) return e.getResponse() // e.g. the 401 that makes the browser ask for the password
   if (e instanceof NotFound) return c.json({ error: 'Not found' }, 404)
@@ -42,6 +37,10 @@ const PASSWORD = process.env.APP_PASSWORD
 if (!PASSWORD && process.env.OPEN_ACCESS !== '1' && !['127.0.0.1', 'localhost', '::1'].includes(HOST))
   throw new Error('Refusing to listen beyond this machine: set APP_PASSWORD, or OPEN_ACCESS=1 to run with no gate.')
 if (PASSWORD) app.use('*', basicAuth({ username: 'demo', password: PASSWORD, realm: 'RFP brief' }))
+
+// Everything under /api needs a chosen user, except the sign-in screen's own two calls.
+app.get('/api/users', (c) => c.json(all('SELECT id, name, title, photo_url, tz FROM users ORDER BY id').map((u: any) => ({ ...u, deals: get<{ n: number }>('SELECT COUNT(*) n FROM proposals WHERE user_id = ?', u.id)!.n }))))
+app.use('/api/*', (c, next) => (c.req.path === '/api/health' || c.req.path === '/api/users' ? next() : userMw(c, next)))
 
 // ---------- uploads ----------
 async function addFiles(pid: number, form: FormData) {
@@ -73,7 +72,7 @@ const upload = bodyLimit({ maxSize: 100 * 1024 * 1024, onError: (c) => c.json({ 
 
 app.post('/api/proposals', upload, async (c) => {
   const form = await c.req.formData()
-  const pid = Number(run('INSERT INTO proposals (name) VALUES (?)', 'New proposal').lastInsertRowid)
+  const pid = Number(run('INSERT INTO proposals (user_id, name) VALUES (?, ?)', c.get('user').id, 'New proposal').lastInsertRowid)
   if (!(await addFiles(pid, form))) {
     run('DELETE FROM proposals WHERE id = ?', pid)
     return c.json({ error: `No readable files. Upload ${ACCEPTED}.` }, 400)
@@ -84,14 +83,14 @@ app.post('/api/proposals', upload, async (c) => {
 
 // An addendum can arrive any time: add it and the whole brief is rebuilt.
 app.post('/api/proposals/:id/files', upload, async (c) => {
-  const pid = id(c.req.param('id'))
+  const pid = own(c, c.req.param('id'))
   if (!(await addFiles(pid, await c.req.formData()))) return c.json({ error: 'No readable files in that upload.' }, 400)
   void runPipeline(pid)
   return c.json({ id: pid })
 })
 
 app.post('/api/proposals/:id/run', (c) => {
-  const pid = id(c.req.param('id'))
+  const pid = own(c, c.req.param('id'))
   void runPipeline(pid)
   return c.json({ id: pid })
 })
@@ -105,30 +104,32 @@ const summary = (p: NonNullable<ReturnType<typeof proposalRow>>) => {
 }
 
 // Home screen. `pending` = proposals still being read or failed, so an upload shows up here straight away.
-app.get('/api/dashboard', (c) =>
-  c.json({
-    ...dashboard(all<{ id: number; name: string }>("SELECT id, name FROM proposals WHERE status = 'ready' ORDER BY id").map((p) => ({ ...p, brief: buildBrief(p.id) }))),
-    pending: all<{ id: number; name: string; status: string; error: string | null }>("SELECT id, name, status, error FROM proposals WHERE status != 'ready' ORDER BY id DESC"),
-  }))
+app.get('/api/dashboard', (c) => {
+  const u = c.get('user').id
+  return c.json({
+    ...dashboard(all<{ id: number; name: string }>("SELECT id, name FROM proposals WHERE status = 'ready' AND user_id = ? ORDER BY id", u).map((p) => ({ ...p, brief: buildBrief(p.id) }))),
+    pending: all<{ id: number; name: string; status: string; error: string | null }>("SELECT id, name, status, error FROM proposals WHERE status != 'ready' AND user_id = ? ORDER BY id DESC", u),
+  })
+})
 
-app.get('/api/proposals', (c) => c.json(all<{ id: number }>('SELECT id FROM proposals ORDER BY id DESC').map((r) => summary(proposalRow(r.id)!))))
+app.get('/api/proposals', (c) => c.json(all<{ id: number }>('SELECT id FROM proposals WHERE user_id = ? ORDER BY id DESC', c.get('user').id).map((r) => summary(proposalRow(r.id)!))))
 
 app.get('/api/proposals/:id', (c) => {
-  const pid = id(c.req.param('id'))
+  const pid = own(c, c.req.param('id'))
   const p = proposalRow(pid)!
   return c.json({ ...summary(p), brief: p.status === 'ready' ? buildBrief(pid) : null })
 })
 
 /** The package as the chat sees it: every chunk with the location a person would cite. */
 app.get('/api/proposals/:id/package', (c) => {
-  const pid = id(c.req.param('id'))
+  const pid = own(c, c.req.param('id'))
   const rows = all<{ loc: string; text: string; label: string; kind: string }>(
     'SELECT c.loc, c.text, f.label, f.kind FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.proposal_id = ? ORDER BY c.id', pid)
   return c.text(rows.map((r) => `[${tabular(r.kind) ? `${r.label} · ${r.loc}` : `${r.label} ${r.loc}`}]\n${r.text}`).join('\n\n'))
 })
 
 app.delete('/api/proposals/:id', (c) => {
-  const pid = id(c.req.param('id'))
+  const pid = own(c, c.req.param('id'))
   for (const t of ['files', 'chunks', 'facts', 'tasks', 'preferences']) run(`DELETE FROM ${t} WHERE proposal_id = ?`, pid)
   run('DELETE FROM proposals WHERE id = ?', pid)
   rmSync(`${DATA_DIR}/uploads/${pid}`, { recursive: true, force: true })
@@ -136,7 +137,7 @@ app.delete('/api/proposals/:id', (c) => {
 })
 
 app.put('/api/proposals/:id/tasks', async (c) => {
-  const pid = id(c.req.param('id'))
+  const pid = own(c, c.req.param('id'))
   const t = z.object({ key: z.string().min(1).max(300), done: z.boolean() }).parse(await c.req.json())
   run('INSERT INTO tasks (proposal_id, key, done) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET done = excluded.done', pid, t.key, +t.done)
   return c.json({ ok: true })
@@ -162,31 +163,34 @@ const Pref = z.discriminatedUnion('key', [
 ])
 
 app.get('/api/preferences', (c) => {
-  const pid = Number(c.req.query('proposal')) || null
-  return c.json(effective(pid).map(({ id, proposal_id, key, value }) => ({ id, proposal_id, key, value })))
+  const q = Number(c.req.query('proposal')) || null
+  const pid = q === null ? null : own(c, q)
+  return c.json(effective(c.get('user').id, pid).map(({ id, proposal_id, key, value }) => ({ id, proposal_id, key, value })))
 })
 
 app.post('/api/preferences', async (c) => {
   const body = await c.req.json()
   const pref = Pref.parse(body)
   const pid = z.number().int().nullable().parse(body.proposal_id ?? null)
-  if (pid !== null) id(String(pid))
+  if (pid !== null) own(c, pid)
   const origin = z.number().int().nullable().parse(body.origin ?? null) // the brief he was looking at when he said it
-  return c.json({ id: savePref(pid, pref.key, pref.value, origin) })
+  if (origin !== null) own(c, origin)
+  return c.json({ id: savePref(c.get('user').id, pid, pref.key, pref.value, origin) })
 })
 
 app.delete('/api/preferences/:id', (c) => {
-  run('DELETE FROM preferences WHERE id = ?', Number(c.req.param('id')))
+  run('DELETE FROM preferences WHERE id = ? AND user_id = ?', Number(c.req.param('id')), c.get('user').id)
   return c.json({ ok: true })
 })
 
 // Chip learning: implicit, chips only. Nothing here can change a brief.
-app.get('/api/chat-suggestions', (c) => c.json(topSuggestions(3, Number(c.req.query('proposal')) || undefined)))
+app.get('/api/chat-suggestions', (c) => c.json(topSuggestions(c.get('user').id, 3, Number(c.req.query('proposal')) || undefined)))
 app.post('/api/chat-suggestions', async (c) => {
   const b = await c.req.json().catch(() => ({}))
-  return c.json({ stored: logChat(Number.isInteger(b.proposal_id) ? b.proposal_id : null, String(b.text ?? '')) })
+  const pid = Number.isInteger(b.proposal_id) ? own(c, b.proposal_id) : null
+  return c.json({ stored: logChat(c.get('user').id, pid, String(b.text ?? '')) })
 })
-app.delete('/api/chat-suggestions', (c) => (clearChat(), c.json({ ok: true })))
+app.delete('/api/chat-suggestions', (c) => (clearChat(c.get('user').id), c.json({ ok: true })))
 
 app.get('/api/health', (c) => c.json({ model: MODEL, key: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) }))
 
@@ -194,7 +198,7 @@ app.get('/api/health', (c) => c.json({ model: MODEL, key: !!(process.env.ANTHROP
 const agent = new BuiltInAgent({
   model: `anthropic/${MODEL}`,
   maxSteps: 6,
-  prompt: `You are the chat beside an RFP brief. The reader is an Account Executive leading the bid; he reads on his phone, so answer in one or two short sentences.
+  prompt: `You are the chat beside an RFP brief. The reader is an Account Executive leading the bid (their name is in the context); they read on their phone, so answer in one or two short sentences.
 
 The brief and the full package text are in your context. Answer only from them and name the location of each fact as the context writes it (for example "RFP §5.1" or "App B · 4. Technology and Security · row 5"). If the context does not hold the answer, say so plainly.
 
@@ -204,7 +208,11 @@ When facts are the answer, call show_cards so he sees them as cards with their s
 When he asks to change how the brief is arranged, who a topic is routed to, how things are worded, or which time zones are shown, call suggest_change. You cannot change the brief yourself: he approves each change in the card, so never say a change is done until the tool result says he approved it.
 When he asks for an email or message, call draft_message.`,
 })
-const copilot = createCopilotEndpoint({ runtime: new CopilotRuntime({ agents: { default: agent }, identifyUser: () => ({ id: 'daniel', name: 'Daniel Ortiz' }) }), basePath: '/api/copilotkit' })
+const copilot = createCopilotEndpoint({ runtime: new CopilotRuntime({ agents: { default: agent }, // the same X-User-Id the middleware above already checked, so each AE's chat is theirs alone
+identifyUser: (req) => {
+    const u = userById(Number(req.headers.get('x-user-id')))!
+    return { id: String(u.id), name: u.name }
+  } }), basePath: '/api/copilotkit' })
 app.route('/', copilot)
 app.route('/', source) // source viewer + fact feedback
 app.route('/', metricsRoute) // System metrics page

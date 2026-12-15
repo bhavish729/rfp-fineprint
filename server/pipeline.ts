@@ -1,6 +1,6 @@
 // Six steps from upload to brief. The model reads (extract.ts); everything that decides is code.
 import { readFileSync } from 'node:fs'
-import { all, get, run, prefsFor, db } from './db.ts'
+import { all, get, run, prefsFor, ownerOf, db } from './db.ts'
 import { parsePackage, tabular, ACCEPTED, MAX_FILES, type ParsedFile, type Requirement } from './parse.ts'
 import { extract, extractPart, type Extraction } from './extract.ts'
 import { GATE_TOKENS, tokensOf, ragProblem, parseLarge, ragExtract, type Row } from './rag.ts'
@@ -194,13 +194,13 @@ export async function runPipeline(pid: number, ai = { extract, extractPart }) {
     let retrieved = ''
     let x: Extraction
     if (large) {
-      const r = await ragExtract(indexRows, `p${pid}`, prefsFor(pid).wording, ai.extractPart)
+      const r = await ragExtract(indexRows, `p${pid}`, prefsFor(ownerOf(pid), pid).wording, ai.extractPart)
       x = r.x
       retrieved = `retrieved ${r.sent} of ${n} chunks across 3 reads (${r.tokens.input} tokens in, ${r.tokens.output} out) · `
     } else
       x = fixture
         ? (await import('../fixtures/acme-extraction.ts')).build((label, loc) => refOf.get(`${label}|${loc}`) ?? '')
-        : await ai.extract(pkg, prefsFor(pid).wording)
+        : await ai.extract(pkg, prefsFor(ownerOf(pid), pid).wording)
     const tally = verify(x, chunkText)
     done(2, `${fixture ? 'HAND-WRITTEN FIXTURE, not Claude · ' : ''}${retrieved}${x.milestones.length} dates, ${x.scoring.length} scoring weights, ${x.unusual_terms.length} terms, ${x.contacts.length} contacts, ${x.buying_groups.length} buying groups · ${tally.ok} of ${tally.total} quotes found in the source`,
       tally.ok === tally.total ? 'done' : 'flag')

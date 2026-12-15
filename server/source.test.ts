@@ -10,6 +10,9 @@ const { run, all } = await import('./db.ts')
 const { source } = await import('./source.ts')
 const { findQuote } = await import('../web/quote.ts')
 
+// the sign-in picker sends X-User-Id; these tests are Daniel (user 1), who owns every proposal inserted below
+const req = (url: string, init: RequestInit = {}) => source.request(url, { ...init, headers: { 'x-user-id': '1', ...init.headers } })
+
 run("INSERT INTO proposals (id, name, status) VALUES (1, 'Acme Co', 'ready')")
 run("INSERT INTO files (id, proposal_id, name, path, kind, label) VALUES (1, 1, 'rfp.docx', '', 'docx', 'RFP'), (2, 1, 'b.xlsx', '', 'xlsx', 'App B')")
 run(`INSERT INTO chunks (proposal_id, file_id, ref, loc, text) VALUES
@@ -18,7 +21,7 @@ run(`INSERT INTO chunks (proposal_id, file_id, ref, loc, text) VALUES
 run("INSERT INTO facts (proposal_id, kind, data) VALUES (1, 'milestone', ?)", JSON.stringify({ name: 'Due', src: [{ ref: 'c2', quote: 'due December 4, 2026', ok: true }] }))
 
 const post = (body: unknown, pid = 1) =>
-  source.request(`/api/proposals/${pid}/feedback`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  req(`/api/proposals/${pid}/feedback`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
 test('feedback: rejects bad shapes, unknown sources and a "missing" with no note', async () => {
   const fact = { ref: 'c2', quote: 'due December 4, 2026' }
@@ -36,7 +39,7 @@ test('feedback: stores the verdict with a snapshot, and the export labels it for
   assert.equal((await post({ ...fact, verdict: 'wrong_place', right_locator: 'Addendum §1' })).status, 200)
   assert.equal((await post({ ...fact, verdict: 'correct' })).status, 200)
   run("DELETE FROM chunks WHERE ref = 'c2'") // a re-read replaces chunks; the label must survive
-  const rows = await (await source.request('/api/feedback/export?proposal=1')).json()
+  const rows = await (await req('/api/feedback/export?proposal=1')).json()
   assert.equal(rows.length, 2)
   assert.equal(rows[0].verdict, 'wrong_place')
   assert.equal(rows[0].use, 'retrieval')
@@ -48,12 +51,12 @@ test('feedback: stores the verdict with a snapshot, and the export labels it for
 })
 
 test('viewer: a sheet returns its whole tab, a section its neighbours', async () => {
-  const sheet = await (await source.request('/api/proposals/1/source/c5')).json()
+  const sheet = await (await req('/api/proposals/1/source/c5')).json()
   assert.equal(sheet.mode, 'table')
   assert.deepEqual(sheet.chunks.map((c: any) => c.ref), ['c4', 'c5'])
-  const doc = await (await source.request('/api/proposals/1/source/c1')).json()
+  const doc = await (await req('/api/proposals/1/source/c1')).json()
   assert.deepEqual(doc.chunks.map((c: any) => c.ref), ['c1', 'c3']) // c2 was deleted by the test above
-  assert.equal((await source.request('/api/proposals/1/source/nope')).status, 404)
+  assert.equal((await req('/api/proposals/1/source/nope')).status, 404)
 })
 
 test('findQuote matches the way verify() does and maps back to raw text', () => {
@@ -74,7 +77,7 @@ test('quoteRanges finds a quote across split pieces and table cells', async () =
 })
 
 test('cite: a chat citation is checked against the package', async () => {
-  const cite = async (where: string, quote: string) => (await source.request(`/api/proposals/1/cite?where=${encodeURIComponent(where)}&quote=${encodeURIComponent(quote)}`)).json()
+  const cite = async (where: string, quote: string) => (await req(`/api/proposals/1/cite?where=${encodeURIComponent(where)}&quote=${encodeURIComponent(quote)}`)).json()
   assert.deepEqual(await cite('App B · Tech · row 2', 'SSO via SAML'), { where: 'App B · Tech · row 2', quote: 'SSO via SAML', ok: true, ref: 'c5', pid: 1 })
   assert.equal((await cite('RFP §5.2', 'SSO via SAML')).where, 'App B · Tech · row 2') // wrong place, real quote: the real place
   const wrong = await cite('RFP §5.2', 'a sentence nobody wrote')
@@ -86,7 +89,7 @@ test('feedback on a chat answer is stored against the chunk it cited', async () 
   const chat = { title: 'SSO', detail: 'SAML is required' }
   assert.equal((await post({ ref: 'c5', quote: 'SSO via SAML', verdict: 'wrong_value', chat })).status, 200)
   assert.equal((await post({ ref: 'nope', quote: 'x', verdict: 'correct', chat })).status, 400) // must point at a real chunk
-  const rows = await (await source.request('/api/feedback/export?proposal=1')).json()
+  const rows = await (await req('/api/feedback/export?proposal=1')).json()
   const last = rows.at(-1)
   assert.deepEqual([last.kind, last.fact.title, last.ok, last.fact_id], ['chat', 'SSO', true, null])
 })
@@ -96,8 +99,8 @@ test('grid: a CSV comes back as one sheet with its rows as the parser numbers th
   const path = join(process.env.DATA_DIR!, 'r.csv')
   writeFileSync(path, 'ID,Requirement\nA-1,"Must, really"\n')
   run("INSERT INTO files (id, proposal_id, name, path, kind, label) VALUES (3, 1, 'r.csv', ?, 'csv', 'Reqs')", path)
-  const g = await (await source.request('/api/proposals/1/files/3/grid')).json()
+  const g = await (await req('/api/proposals/1/files/3/grid')).json()
   assert.deepEqual(g, [{ name: '', rows: [['ID', 'Requirement'], ['A-1', 'Must, really']] }])
-  assert.equal((await source.request('/api/proposals/1/files/3/raw')).status, 200)
-  assert.equal((await source.request('/api/proposals/2/files/3/raw')).status, 404) // never another proposal's file
+  assert.equal((await req('/api/proposals/1/files/3/raw')).status, 200)
+  assert.equal((await req('/api/proposals/2/files/3/raw')).status, 404) // never another proposal's file
 })

@@ -1,6 +1,6 @@
 // Builds the brief Daniel reads from stored facts plus his preferences. No model call: same facts in, same brief out.
 import { readFileSync } from 'node:fs'
-import { all, prefsFor, effective, DEFAULTS, ZONE_LABELS, type Prefs } from './db.ts'
+import { all, prefsFor, effective, ownerOf, userById, DEFAULTS, ZONE_LABELS, type Prefs } from './db.ts'
 import type { Src, When } from './pipeline.ts'
 import { tabular } from './parse.ts'
 
@@ -57,8 +57,8 @@ const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal De
 const order = (a: string[]) => a.map((b) => BLOCK[b] ?? b).join(' → ')
 
 /** Everything in force that Daniel taught the brief, each with what it replaced and where he said it. Facts and priority labels never appear: they cannot be learned. */
-function learned(pid: number) {
-  return effective(pid)
+function learned(uid: number, pid: number) {
+  return effective(uid, pid)
     .filter((r) => r.key !== 'as_of')
     .map((r) => {
       const v = r.value
@@ -69,7 +69,7 @@ function learned(pid: number) {
         was = DEFAULTS.contact_map[topic] ?? 'Unassigned'
       } else if (r.key === 'deal_order') (what = `Deal plan order: ${order(v)}`), (was = order(DEFAULTS.deal_order))
       else if (r.key === 'wording') what = `Wording: ${v}`
-      else (what = `${r.key === 'tz_ae' ? 'Your' : "Client's"} time zone: ${label(v)}`), (was = label(DEFAULTS[r.key] as string))
+      else (what = `${r.key === 'tz_ae' ? 'Your' : "Client's"} time zone: ${label(v)}`), (was = label(r.key === 'tz_ae' ? userById(uid)?.tz ?? DEFAULTS.tz_ae : (DEFAULTS[r.key] as string)))
       return {
         id: r.id,
         what,
@@ -85,7 +85,8 @@ function learned(pid: number) {
 
 // ---------- brief ----------
 export function buildBrief(pid: number) {
-  const prefs: Prefs = prefsFor(pid)
+  const uid = ownerOf(pid) // whose preferences shape this brief: the AE who owns the proposal
+  const prefs: Prefs = prefsFor(uid, pid)
   const files = all<{ id: number; name: string; kind: string; role: string; label: string; tabs: string }>('SELECT * FROM files WHERE proposal_id = ?', pid)
   const chunks = new Map(all<{ ref: string; loc: string; file_id: number }>('SELECT ref, loc, file_id FROM chunks WHERE proposal_id = ?', pid).map((c) => [c.ref, c]))
   const fileBy = new Map(files.map((f) => [f.id, f]))
@@ -108,7 +109,7 @@ export function buildBrief(pid: number) {
   const milestones = of('milestone')
   const buyerTz = milestones.map((m) => m.when.tz).find(validTz) ?? ae
   // client column: what he said, else the buyer's own zone from the RFP, else the old default
-  const said = effective(pid).some((r) => r.key === 'tz_client') && validTz(prefs.tz_client)
+  const said = effective(uid, pid).some((r) => r.key === 'tz_client') && validTz(prefs.tz_client)
   const client = said ? prefs.tz_client : buyerTz !== ae ? buyerTz : DEFAULTS.tz_client
   const asOf = prefs.as_of ? instant({ date: prefs.as_of, time: '09:00', tz: ae }, ae) ?? Date.now() : Date.now()
   const today = Date.parse(ymd(asOf, ae))
@@ -187,7 +188,7 @@ export function buildBrief(pid: number) {
       sounds_mandatory: reqs.filter((r) => r.sounds_mandatory),
       withdrawn: reqs.filter((r) => r.withdrawn),
     },
-    learned: learned(pid),
+    learned: learned(uid, pid),
     prefs: { contact_map: map, wording: prefs.wording, deal_order: prefs.deal_order },
   }
 }

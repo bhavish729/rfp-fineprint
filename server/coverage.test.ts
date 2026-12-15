@@ -16,6 +16,9 @@ const { expandUploads, parsePackage, tabular } = await import('./parse.ts')
 const { findQuote, quoteRanges } = await import('../web/quote.ts')
 const { buildStressPackage } = await import('../fixtures/make-stress-package.ts')
 
+// the sign-in picker sends X-User-Id; these tests are Daniel (user 1), who owns every proposal inserted below
+const req = (url: string, init: RequestInit = {}) => source.request(url, { ...init, headers: { 'x-user-id': '1', ...init.headers } })
+
 type Upload = { name: string; bytes: Uint8Array; folder?: string }
 type Row = { ref: string; loc: string; text: string; file_id: number; name: string; folder: string; kind: string; label: string; path: string }
 
@@ -36,7 +39,7 @@ async function load(pid: number, uploads: Upload[]) {
   return pid
 }
 
-const json = async (url: string) => (await source.request(url)).json()
+const json = async (url: string) => (await req(url)).json()
 const loose = (s: string) => s.normalize('NFKC').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[\s|]/g, '').toLowerCase()
 const cite = (pid: number, where: string, quote: string) => json(`/api/proposals/${pid}/cite?where=${encodeURIComponent(where)}&quote=${encodeURIComponent(quote)}`)
 
@@ -147,6 +150,6 @@ test('a made-up chat citation is not found in the package', async () => {
   assert.deepEqual([fake.ok, fake.where], [false, `${real.label} ${real.loc}`]) // a real page with a made-up quote is flagged, never marked as verified
   assert.equal((await cite(1, 'Anything 1', quote.slice(0, 2))).ok, false) // a quote too short to mean anything
   assert.equal((await cite(1, `${real.label} ${real.loc}`, '')).ok, false)
-  assert.equal((await source.request('/api/proposals/1/cite?where=x&quote=y')).status, 200)
-  assert.equal((await source.request('/api/proposals/99/cite?where=x&quote=y')).status, 404)
+  assert.equal((await req('/api/proposals/1/cite?where=x&quote=y')).status, 200)
+  assert.equal((await req('/api/proposals/99/cite?where=x&quote=y')).status, 404)
 })

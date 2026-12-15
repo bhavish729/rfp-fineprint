@@ -2,7 +2,8 @@
 // Read-only and defensive: a missing file or table gives null / zeros, never an error. Nothing from .env is read.
 import { Hono } from 'hono'
 import { existsSync, readFileSync } from 'node:fs'
-import { all } from './db.ts'
+import { all, type User } from './db.ts'
+import { userMw } from './auth.ts'
 
 const OUT = process.env.RAG_OUT ?? new URL('../../rfp-rag/out/', import.meta.url).pathname
 const read = (name: string): any => {
@@ -29,14 +30,14 @@ const corpus = (label: string, r: any) => !r ? null : {
   cost: r.metrics ? price({ input: sum(r.metrics.parts, 'input'), output: sum(r.metrics.parts, 'output') }) : null,
 }
 
-export const metrics = () => {
+export const metrics = (userId: number) => {
   const acme = corpus('Acme package', read('results-acme.json'))
   const scale = corpus('Acme + 1,000 pages', read('results-scale-1000.json'))
   const base = read('results-baseline.json')
   const fmt = read('results-formats.json')
   let feedback: Record<string, number> | null = null
   try {
-    const rows = all<{ verdict: string; n: number }>('SELECT verdict, COUNT(*) n FROM fact_feedback GROUP BY verdict')
+    const rows = all<{ verdict: string; n: number }>('SELECT verdict, COUNT(*) n FROM fact_feedback WHERE user_id = ? GROUP BY verdict', userId)
     feedback = { correct: 0, wrong_value: 0, wrong_place: 0, missing: 0 }
     for (const r of rows) feedback[r.verdict] = r.n
   } catch { /* the source viewer's table does not exist yet */ }
@@ -51,4 +52,4 @@ export const metrics = () => {
 }
 export type Metrics = ReturnType<typeof metrics>
 
-export const metricsRoute = new Hono().get('/api/metrics', (c) => c.json(metrics()))
+export const metricsRoute = new Hono<{ Variables: { user: User } }>().use('/api/metrics', userMw).get('/api/metrics', (c) => c.json(metrics(c.get('user').id)))

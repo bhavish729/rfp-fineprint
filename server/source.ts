@@ -1,19 +1,15 @@
 // The source viewer and the per-fact feedback that turns Daniel's corrections into labelled data.
 // Addresses come from the stored chunks, so it works for either pipeline (this one or rfp-rag), whichever wrote them;
 // the page itself is the original uploaded file, shown as is, never converted.
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 import ExcelJS from 'exceljs'
 import { readFileSync, statSync } from 'node:fs'
-import { all, get, run, db } from './db.ts'
+import { all, get, run } from './db.ts'
+import { userMw, own } from './auth.ts'
+import type { User } from './db.ts'
 import { tabular, csvRows } from './parse.ts'
 import { findQuote } from '../web/quote.ts'
-
-// Chunk refs and fact ids are rebuilt on every re-read, so each row keeps a snapshot of what Daniel was looking at.
-db.exec(`CREATE TABLE IF NOT EXISTS fact_feedback (
-  id INTEGER PRIMARY KEY, proposal_id INTEGER NOT NULL, ref TEXT NOT NULL, fact_id INTEGER,
-  verdict TEXT NOT NULL, right_locator TEXT, note TEXT, snapshot TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)`)
 
 export const VERDICTS = ['correct', 'wrong_value', 'wrong_place', 'missing'] as const
 const Feedback = z.object({
@@ -28,20 +24,21 @@ const Feedback = z.object({
 type ChunkRow = { id: number; ref: string; loc: string; text: string; file_id: number }
 type FileRow = { id: number; name: string; kind: string; label: string; folder: string; path: string }
 const FILE = 'SELECT id, name, kind, label, folder, path FROM files'
-const proposal = (s: string) => {
-  const n = Number(s)
-  return Number.isInteger(n) && get<{ id: number }>('SELECT id FROM proposals WHERE id = ?', n) ? n : null
+type Ctx = Context<{ Variables: { user: User } }>
+const proposal = (c: Ctx, s: string) => {
+  try { return own(c, s) } catch { return null } // someone else's proposal is just "not found"
 }
 const whereOf = (c: ChunkRow, f: FileRow) => (tabular(f.kind) ? `${f.label} · ${c.loc}` : `${f.label} ${c.loc}`)
 
-export const source = new Hono()
+export const source = new Hono<{ Variables: { user: User } }>()
+source.use('*', userMw)
 
 /**
  * The original around one address. Sheets come back as the whole tab (mode "table"), Word and text as the section
  * with its neighbours, PDF and slides as that page or slide (mode "doc"). `focus` is the cited chunk's ref.
  */
 source.get('/api/proposals/:id/source/:ref', (c) => {
-  const pid = proposal(c.req.param('id'))
+  const pid = proposal(c, c.req.param('id'))
   const ref = c.req.param('ref')
   const hit = pid && get<ChunkRow>('SELECT id, ref, loc, text, file_id FROM chunks WHERE proposal_id = ? AND ref = ?', pid, ref)
   if (!hit) return c.json({ error: 'That source is not in this package any more.' }, 404)
@@ -79,21 +76,21 @@ const TYPES: Record<string, string> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   text: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8',
 }
-const fileOf = (pidS: string, fidS: string) => {
-  const pid = proposal(pidS)
+const fileOf = (c: Ctx, pidS: string, fidS: string) => {
+  const pid = proposal(c, pidS)
   return pid ? get<FileRow>(`${FILE} WHERE id = ? AND proposal_id = ?`, Number(fidS), pid) : undefined
 }
 
 /** The original uploaded file, byte for byte, for the viewer to render. */
 source.get('/api/proposals/:id/files/:fid/raw', (c) => {
-  const f = fileOf(c.req.param('id'), c.req.param('fid'))
+  const f = fileOf(c, c.req.param('id'), c.req.param('fid'))
   if (!f || size(f.path) === null) return c.json({ error: 'That file is not in this package any more.' }, 404)
   return c.body(readFileSync(f.path), 200, { 'content-type': TYPES[f.kind] ?? 'application/octet-stream', 'cache-control': 'private, max-age=300' })
 })
 
 /** Every sheet of an original .xlsx as cell text, with empty cells kept, so columns line up as in Excel. rows[n-1] is row n. */
 source.get('/api/proposals/:id/files/:fid/grid', async (c) => {
-  const f = fileOf(c.req.param('id'), c.req.param('fid'))
+  const f = fileOf(c, c.req.param('id'), c.req.param('fid'))
   if (!f || !tabular(f.kind) || size(f.path) === null) return c.json({ error: 'Not a spreadsheet in this package.' }, 404)
   if (f.kind === 'csv') return c.json([{ name: '', rows: csvRows(readFileSync(f.path)) }])
   const wb = new ExcelJS.Workbook()
@@ -123,7 +120,7 @@ source.get('/api/proposals/:id/files/:fid/grid', async (c) => {
  * Not found anywhere: no ref, ok false, and the viewer says so.
  */
 source.get('/api/proposals/:id/cite', (c) => {
-  const pid = proposal(c.req.param('id'))
+  const pid = proposal(c, c.req.param('id'))
   if (!pid) return c.json({ error: 'Not found' }, 404)
   const where = (c.req.query('where') ?? '').trim()
   const quote = (c.req.query('quote') ?? '').trim()
@@ -139,7 +136,7 @@ source.get('/api/proposals/:id/cite', (c) => {
 })
 
 source.post('/api/proposals/:id/feedback', async (c) => {
-  const pid = proposal(c.req.param('id'))
+  const pid = proposal(c, c.req.param('id'))
   if (!pid) return c.json({ error: 'Not found' }, 404)
   const parsed = Feedback.safeParse(await c.req.json().catch(() => null))
   if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? 'That request was not in the expected shape.' }, 400)
@@ -162,8 +159,8 @@ source.post('/api/proposals/:id/feedback', async (c) => {
     chunk_text: chunk?.text ?? null,
   }
   const id = Number(
-    run('INSERT INTO fact_feedback (proposal_id, ref, fact_id, verdict, right_locator, note, snapshot) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      pid, f.ref, fact?.id ?? null, f.verdict, f.right_locator || null, f.note || null, JSON.stringify(snapshot)).lastInsertRowid,
+    run('INSERT INTO fact_feedback (user_id, proposal_id, ref, fact_id, verdict, right_locator, note, snapshot) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      c.get('user').id, pid, f.ref, fact?.id ?? null, f.verdict, f.right_locator || null, f.note || null, JSON.stringify(snapshot)).lastInsertRowid,
   )
   return c.json({ id })
 })
@@ -173,10 +170,11 @@ source.post('/api/proposals/:id/feedback', async (c) => {
  * `wrong_place` and `missing` are retrieval examples (the gold chunk is `right_locator` or the note). See rfp-rag/README "Feedback loop".
  */
 source.get('/api/feedback/export', (c) => {
-  const pid = c.req.query('proposal')
+  const q = Number(c.req.query('proposal'))
+  const pid = q ? proposal(c, String(q)) : null // asking for someone else's proposal is an empty export, like an unknown one
   const rows = all<{ id: number; proposal_id: number; name: string; ref: string; fact_id: number; verdict: string; right_locator: string | null; note: string | null; snapshot: string; created_at: string }>(
-    `SELECT f.*, p.name FROM fact_feedback f LEFT JOIN proposals p ON p.id = f.proposal_id ${pid ? 'WHERE f.proposal_id = ?' : ''} ORDER BY f.id`,
-    ...(pid ? [Number(pid)] : []),
+    `SELECT f.*, p.name FROM fact_feedback f LEFT JOIN proposals p ON p.id = f.proposal_id WHERE f.user_id = ? ${q ? 'AND f.proposal_id = ?' : ''} ORDER BY f.id`,
+    c.get('user').id, ...(q ? [pid ?? -1] : []),
   )
   return c.json(rows.map(({ snapshot, ...r }) => ({ ...r, use: r.verdict === 'wrong_place' || r.verdict === 'missing' ? 'retrieval' : 'extraction', ...JSON.parse(snapshot) })))
 })
