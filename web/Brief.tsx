@@ -471,19 +471,24 @@ export default function BriefPage({ id }: { id: number }) {
                 <Tile show={show} title="Contract terms to flag" hint="Payment and legal terms Deal Desk and Legal should see early." to="plan">
                   {b.terms.length ? (
                     <>
-                      <div className="grid grid-cols-2 gap-3">
+                      {/* who gets how many: one tinted box per team, in that team's colour */}
+                      <div className="grid grid-cols-2 gap-2">
                         {['Deal Desk', 'Legal'].map((o) => (
-                          <div key={o} className="flex flex-col items-start gap-1">
-                            <Big>{b.terms.filter((t) => t.owner === o).length}</Big>
-                            <Chip tone={o === 'Legal' ? 'violet' : 'blue'}>{o}</Chip>
+                          <div key={o} className={cn('flex items-baseline gap-2 rounded-lg px-3 py-2', o === 'Legal' ? 'bg-learned text-learned-foreground' : 'bg-info text-info-foreground')}>
+                            <span className="text-2xl leading-none font-bold tabular-nums">{b.terms.filter((t) => t.owner === o).length}</span>
+                            <span className="text-sm font-medium">for {o}</span>
                           </div>
                         ))}
                       </div>
-                      {b.terms.slice(0, 3).map((t, i) => (
-                        <p key={i} data-row>
-                          {t.text} <Src src={t.src} />
-                        </p>
-                      ))}
+                      <ul className="flex flex-col divide-y">
+                        {b.terms.slice(0, 3).map((t, i) => (
+                          <li key={i} data-row className="flex flex-wrap items-baseline gap-x-2 py-1.5">
+                            <Chip tone={t.owner === 'Legal' ? 'violet' : 'blue'}>{t.owner}</Chip>
+                            <span className="min-w-0 flex-[1_1_12rem]">{t.text}</span>
+                            <Src src={t.src} />
+                          </li>
+                        ))}
+                      </ul>
                       {b.terms.length > 3 && <p className="mt-auto text-xs text-muted-foreground">+{b.terms.length - 3} more</p>}
                     </>
                   ) : (
@@ -531,8 +536,8 @@ export default function BriefPage({ id }: { id: number }) {
                 </Tile>
               </div>
 
-              <section id="sec-contacts" aria-label="Who you may contact" data-row className="flex items-start gap-3 rounded-xl bg-destructive px-4 py-3 text-destructive-foreground">
-                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 flex-none" />
+              <section id="sec-contacts" aria-label="Who you may contact" data-row className="flex items-start gap-3 rounded-xl border bg-card px-4 py-3">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 flex-none text-warning-foreground" />
                 <div className="flex min-w-0 flex-1 flex-col">
                   {b.contacts[0] ? (
                     <b>
@@ -544,8 +549,8 @@ export default function BriefPage({ id }: { id: number }) {
                   )}
                   {b.contact_rule && <span>{b.contact_rule.text}</span>}
                   <span className="flex flex-wrap items-center gap-x-3">
-                    {b.contacts[0]?.email && <a className="inline-flex min-h-11 items-center font-medium text-destructive-foreground underline underline-offset-4 md:min-h-0" href={`mailto:${b.contacts[0].email}`}>{b.contacts[0].email}</a>}
-                    <Src src={uniq([...(b.contact_rule?.src ?? []), ...b.contacts.flatMap((c) => c.src)])} className="text-destructive-foreground [&_button:hover]:text-destructive-foreground" />
+                    {b.contacts[0]?.email && <a className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4 md:min-h-0" href={`mailto:${b.contacts[0].email}`}>{b.contacts[0].email}</a>}
+                    <Src src={uniq([...(b.contact_rule?.src ?? []), ...b.contacts.flatMap((c) => c.src)])} />
                   </span>
                 </div>
               </section>

@@ -13,7 +13,7 @@ Generated with Foundry (hifoundry.vercel.app) on 2026-12-16: primary `#2563EB`, 
 | Quiet | `--muted` / `--muted-foreground` | `#efeff0` / `#5f6268` | Secondary text, chips, hovers |
 | Line | `--border`, `--input` | `#dcdddf`, `#c4c6ca` | Borders and field outlines |
 | Brand | `--primary` | `#1854d8` | Primary buttons, links, the score bar, focus ring |
-| Red | `--destructive`; `--danger` / `--danger-foreground` | `#c92a2a`; `#fde8e8` / `#9b1c1c` | A rule that can lose the bid; due within a week; documents disagree |
+| Red | `--destructive`; `--danger` / `--danger-foreground` | `#c92a2a`; `#fde8e8` / `#9b1c1c` | Due within a week; documents disagree; errors |
 | Amber | `--warning` / `--warning-foreground`, `--warning-strong` | `#fdefd8` / `#8a4b08`, `#f69e23` | Due within three weeks; needs a check; unassigned |
 | Green | `--success` / `--success-foreground` | `#dcf7e7` / `#136b3a` | Met, approved, verified |
 | Blue tint | `--info` / `--info-foreground` | `#e7ecf8` / `#193b85` | Deal Desk, in progress |
@@ -22,7 +22,7 @@ Generated with Foundry (hifoundry.vercel.app) on 2026-12-16: primary `#2563EB`, 
 
 Rules:
 - Each colour means one thing. Do not use red, amber or green for decoration.
-- One solid red block per page at most (on the brief: the contact rule).
+- No solid red blocks. Red appears only as a tint or a chip (due within a week, documents disagree). The contact rule is a plain card with an amber warning icon (owner's call, 2026-12-16).
 - Countdowns use one rule everywhere: red within 7 days, amber within 21, grey after.
 - No large black or blue panels (owner's call, 2026-12-16).
 
