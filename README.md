@@ -23,6 +23,12 @@ Normally only calls to the Claude API: the package text when a brief is built, a
 5. **Code applies the addendum** and keeps the original, then **cross-checks** for conflicts such as one deadline written with two different years. (`server/pipeline.ts`)
 6. **The brief is rendered** from the stored facts plus the reader's saved preferences. No model call. (`server/brief.ts`)
 
+## Users and sign-in
+
+Three fictional Orbit account executives (Daniel Ortiz, Marisol Vance, Theo Brandt) are seeded on startup. `#/signin` is the landing page until someone is picked; the choice is kept in the browser (localStorage) and sent as `X-User-Id` on every `/api` call. The server checks it against `users` (unknown or missing: 401) and scopes every read and write to that AE: deals, briefs, preferences, chat chips, feedback and the metrics counts. Another AE's proposal answers 404. Learned preferences saved for "every brief" mean every brief of that one AE, and the `tz_ae` default comes from the AE's own time zone. Avatars are illustrations shipped in `web/public/avatars/`; nothing is fetched from the internet.
+
+This is a demo picker with no real authentication: there are no passwords, and anyone who can reach the server can pick any AE (or send any id). It shows that the learning loop is isolated per person, not that the data is protected. Databases from before users are migrated on startup and everything in them goes to Daniel.
+
 ## Check it
 
 - `pnpm test`: parser, quote verification, addendum and conflict logic, time zones. No API key needed.
