@@ -187,7 +187,7 @@ function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
       {/* fills the pane to the bottom of the window */}
       <div className="flex min-h-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
         <CopilotChat
-          threadId={'proposal-' + proposalId}
+          threadId={`u${me?.id ?? 0}-p${proposalId}-e${me?.chat_epoch ?? 0}`} // per AE, and new after a Reset
           labels={{ chatInputPlaceholder: 'Ask about this RFP…', chatInputToolbarAddButtonLabel: 'Add files to this RFP' }}
           // "+" adds a file (an addendum, a Q&A sheet) to this RFP package; the brief is then rebuilt from the whole package
           attachments={{

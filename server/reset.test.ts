@@ -18,7 +18,11 @@ test('reset clears one AE only and keeps deals and the demo date', () => {
     run("INSERT INTO fact_feedback (user_id, proposal_id, ref, verdict, snapshot) VALUES (?, ?, 'c1', 'correct', '{}')", u, pid)
     run("INSERT INTO tasks (proposal_id, key, done) VALUES (?, 'deadline:x', 1)", pid)
   }
+  const epoch = (u: number) => all<{ e: number }>('SELECT chat_epoch e FROM users WHERE id = ?', u)[0].e
+  const [e1, e2] = [epoch(1), epoch(2)]
   resetUser(1)
+  assert.equal(epoch(1), e1 + 1) // a new chat thread for Daniel
+  assert.equal(epoch(2), e2)
   assert.deepEqual(all<{ key: string }>('SELECT key FROM preferences WHERE user_id = 1').map((r) => r.key), ['as_of'])
   for (const t of ['chat_log', 'chat_obs', 'fact_feedback']) assert.equal(count(t, 1), 0, t)
   assert.equal(all<{ n: number }>('SELECT COUNT(*) n FROM tasks t JOIN proposals p ON p.id = t.proposal_id WHERE p.user_id = 1')[0].n, 0)

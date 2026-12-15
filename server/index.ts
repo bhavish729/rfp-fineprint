@@ -39,7 +39,7 @@ if (!PASSWORD && process.env.OPEN_ACCESS !== '1' && !['127.0.0.1', 'localhost', 
 if (PASSWORD) app.use('*', basicAuth({ username: 'demo', password: PASSWORD, realm: 'RFP brief' }))
 
 // Everything under /api needs a chosen user, except the sign-in screen's own two calls.
-app.get('/api/users', (c) => c.json(all('SELECT id, name, title, photo_url, tz FROM users ORDER BY id').map((u: any) => ({ ...u, deals: get<{ n: number }>('SELECT COUNT(*) n FROM proposals WHERE user_id = ?', u.id)!.n }))))
+app.get('/api/users', (c) => c.json(all('SELECT id, name, title, photo_url, tz, chat_epoch FROM users ORDER BY id').map((u: any) => ({ ...u, deals: get<{ n: number }>('SELECT COUNT(*) n FROM proposals WHERE user_id = ?', u.id)!.n }))))
 app.use('/api/*', (c, next) => (c.req.path === '/api/health' || c.req.path === '/api/users' ? next() : userMw(c, next)))
 
 // ---------- uploads ----------

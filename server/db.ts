@@ -82,6 +82,8 @@ export function migrate() {
   if (!cols('preferences').includes('origin')) db.exec('ALTER TABLE preferences ADD COLUMN origin INTEGER')
   // where each file sat in the uploaded zip, so the source viewer can show the package's own folders
   if (!cols('files').includes('folder')) db.exec("ALTER TABLE files ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+  // bumped by Reset: the chat thread id includes it, so the AE's next chat starts empty
+  if (!cols('users').includes('chat_epoch')) db.exec('ALTER TABLE users ADD COLUMN chat_epoch INTEGER NOT NULL DEFAULT 0')
   for (const t of ['proposals', 'preferences', 'chat_log', 'fact_feedback'])
     if (!cols(t).includes('user_id')) db.exec(`ALTER TABLE ${t} ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1`)
   // user_id joins chat_obs's primary key, which SQLite can only change by rebuilding the table
@@ -98,7 +100,7 @@ export function migrate() {
 }
 migrate()
 
-export type User = { id: number; org_id: number; name: string; title: string; photo_url: string; tz: string }
+export type User = { id: number; org_id: number; name: string; title: string; photo_url: string; tz: string; chat_epoch: number }
 export const userById = (id: number) => get<User>('SELECT * FROM users WHERE id = ?', id)
 /** Who owns this proposal; the brief and the pipeline read that person's preferences. */
 export const ownerOf = (pid: number) => get<{ user_id: number }>('SELECT user_id FROM proposals WHERE id = ?', pid)?.user_id ?? 1
@@ -191,4 +193,5 @@ export function resetUser(userId: number) {
   clearChat(userId)
   run('DELETE FROM fact_feedback WHERE user_id = ?', userId)
   run('DELETE FROM tasks WHERE proposal_id IN (SELECT id FROM proposals WHERE user_id = ?)', userId)
+  run('UPDATE users SET chat_epoch = chat_epoch + 1 WHERE id = ?', userId) // new chat threads: past conversations are left behind
 }

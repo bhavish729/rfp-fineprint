@@ -2,7 +2,7 @@
 // Not authentication. It only keeps each account executive's data apart on a shared demo machine.
 import { useEffect, useState } from 'react'
 
-export type Persona = { id: number; name: string; title: string; photo_url: string; tz: string; deals: number }
+export type Persona = { id: number; name: string; title: string; photo_url: string; tz: string; deals: number; chat_epoch: number }
 const KEY = 'rfp-brief-user'
 
 export const userId = () => Number(localStorage.getItem(KEY)) || null
