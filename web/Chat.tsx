@@ -14,7 +14,7 @@ import {
 import '@copilotkit/react-core/v2/styles.css' // its colours and radius come from our tokens: see [data-copilotkit] in tailwind.css
 import { api, type Brief, type PrefRow, type Source } from './api.ts'
 import { BLOCK, PREFS_CHANGED } from './Profile.tsx'
-import { Chip, Src } from './ui.tsx'
+import { ACCEPT, Chip, Src } from './ui.tsx'
 import { useMe } from './user.ts'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -167,8 +167,8 @@ function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
     <Ctx.Provider value={{ proposalId, prefs, refresh, reload, focus }}>
       <header className="flex flex-none items-center gap-3 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="text-base leading-tight font-semibold">Ask about {brief.buyer?.name ?? 'this RFP'}</h2>
-          <p className="text-xs text-muted-foreground">Everything else in the package, with sources. Changes need your OK.</p>
+          <h2 className="text-base leading-tight font-semibold">Assistant</h2>
+          <p className="text-xs text-muted-foreground">Ask anything about this RFP. Changes need your OK.</p>
         </div>
         <Button variant="outline" size="sm" className="md:hidden" onClick={onClose}>Back to brief</Button>
       </header>
@@ -180,7 +180,21 @@ function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
       )}
       {/* fills the pane to the bottom of the window */}
       <div className="flex min-h-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
-        <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask about this RFP…' }} />
+        <CopilotChat
+          threadId={'proposal-' + proposalId}
+          labels={{ chatInputPlaceholder: 'Ask about this RFP…', chatInputToolbarAddButtonLabel: 'Add files to this RFP' }}
+          // "+" adds a file (an addendum, a Q&A sheet) to this RFP package; the brief is then rebuilt from the whole package
+          attachments={{
+            enabled: true,
+            accept: ACCEPT,
+            onUpload: async (file) => {
+              await api.upload([file], proposalId)
+              location.hash = '#/proposals/' + proposalId // the progress of the re-read
+              return { type: 'data', value: '', mimeType: file.type || 'application/octet-stream' }
+            },
+            onUploadFailed: (e) => alert(e.message),
+          }}
+        />
       </div>
     </Ctx.Provider>
   )

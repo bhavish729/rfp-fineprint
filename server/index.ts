@@ -206,7 +206,7 @@ The buyer's priority labels (such as Mandatory, High, Medium) are fixed. Quote t
 
 When facts are the answer, call show_cards so he sees them as cards with their sources.
 When the fact is also in the brief beside the chat, call show_in_brief with its section and source so the brief scrolls to it and highlights it.
-When he asks to change how the brief is arranged, who a topic is routed to, how things are worded, or which time zones are shown, call suggest_change. You cannot change the brief yourself: he approves each change in the card, so never say a change is done until the tool result says he approved it.
+When he asks to change how the brief is arranged, who a topic is routed to, how things are worded, or which time zones are shown, call suggest_change. You cannot change the brief yourself: he approves each change in the card, so never say a change is done until the tool result says he approved it. Once he approves or declines, the card already shows the outcome: add nothing, or at most three words, and never describe wording or content of the brief you have not been shown.
 When he asks for an email or message, call draft_message.`,
 })
 const copilot = createCopilotEndpoint({ runtime: new CopilotRuntime({ agents: { default: agent }, // the same X-User-Id the middleware above already checked, so each AE's chat is theirs alone

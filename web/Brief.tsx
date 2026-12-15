@@ -1,10 +1,10 @@
 // The brief Daniel reads between calls. "At a glance" is the 20% that drives his decisions, drawn rather than listed:
 // every date in one band, then six tiles. Every other section is one click away in the row of tabs, and the chat holds the rest.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, MessageCircle } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, MessageCircle, TriangleAlert } from 'lucide-react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
 import { PREFS_CHANGED } from './Profile.tsx'
-import { Avatar, Chip, Src, TopBar } from './ui.tsx'
+import { Avatar, Chip, Src, TopBar, type Tone } from './ui.tsx'
 import Chat, { SECTIONS, type Focus, type Section } from './Chat.tsx'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -29,6 +29,9 @@ const BAR = ['bg-primary', 'bg-primary/80', 'bg-primary/60', 'bg-primary/45', 'b
 const LOGO = ['bg-warning text-warning-foreground', 'bg-success text-success-foreground', 'bg-learned text-learned-foreground', 'bg-danger text-danger-foreground']
 const BAR_COLORS = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3']
 
+/** How soon: red within a week, amber within three, grey after. One rule for every countdown on the page. */
+const urgency = (n: number): Tone => (n <= 7 ? 'red' : n <= 21 ? 'amber' : 'grey')
+const BAND = { red: 'border-destructive/50 bg-danger/50', amber: 'border-warning-strong/70 bg-warning/50', grey: 'bg-card', green: 'bg-card', violet: 'bg-card', blue: 'bg-card' }
 const days = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`)
 /** "ae ET · client IST", or the date once when it has no time (both zones read the same). */
 const when = (d: { ae: string; client: string }, b: Brief) =>
@@ -325,30 +328,32 @@ export default function BriefPage({ id }: { id: number }) {
           <div className="mx-auto flex max-w-[900px] flex-col gap-3">
             {/* the buyer and the section row stay put while a section scrolls under them (phone: the row only, and opening a section returns to the top) */}
             <div className="z-10 bg-background max-md:contents md:sticky md:top-0 md:-mx-6 md:px-6">
-            <header id="sec-buyer" className="flex flex-col md:pt-4">
-              <div className="flex flex-wrap items-center gap-x-3">
-                {/* a monogram stands in for the buyer's logo: the RFP package carries no logo file */}
-                <span aria-hidden="true" className={cn('grid size-10 flex-none place-items-center rounded-xl text-lg font-bold', LOGO[buyer.length % LOGO.length])}>{buyer[0]}</span>
-                <h1 className="text-2xl leading-tight font-bold tracking-tight">{buyer}</h1>
-                {b.buyer?.rfp_reference && <span className="text-xs text-muted-foreground">{b.buyer.rfp_reference}</span>}
+            <header id="sec-buyer" className="flex gap-3 md:pt-4">
+              {/* a monogram stands in for the buyer's logo: the RFP package carries no logo file */}
+              <span aria-hidden="true" className={cn('grid size-12 flex-none place-items-center rounded-xl text-xl font-bold', LOGO[buyer.length % LOGO.length])}>{buyer[0]}</span>
+              <div className="flex min-w-0 flex-col">
+                <div className="flex flex-wrap items-baseline gap-x-3">
+                  <h1 className="text-2xl leading-tight font-bold tracking-tight">{buyer}</h1>
+                  {b.buyer?.rfp_reference && <span className="text-xs text-muted-foreground">{b.buyer.rfp_reference}</span>}
+                </div>
+                {b.buyer && (
+                  <p data-row>
+                    {b.buyer.buying} <Src src={b.buyer.src} />
+                  </p>
+                )}
+                {b.headline[0] && (
+                  <p data-row className="text-muted-foreground">
+                    {b.headline[0].label}: {b.headline[0].value} <Src src={b.headline[0].src} />
+                  </p>
+                )}
               </div>
-              {b.buyer && (
-                <p data-row>
-                  {b.buyer.buying} <Src src={b.buyer.src} />
-                </p>
-              )}
-              {b.headline[0] && (
-                <p data-row className="text-muted-foreground">
-                  {b.headline[0].label}: {b.headline[0].value} <Src src={b.headline[0].src} />
-                </p>
-              )}
             </header>
 
             <nav aria-label="Sections of the brief" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-background px-4 py-1 [scrollbar-width:none] md:static md:mx-0 md:px-0 md:pt-2">
               {(Object.keys(VIEWS) as View[]).map((v) => (
                 <button key={v} type="button" aria-current={view === v ? 'page' : undefined} onClick={() => show(v)}
                   className={cn('min-h-11 flex-none rounded-full px-3 text-sm md:px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
-                    view === v ? 'bg-secondary text-foreground ring-1 ring-border' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+                    view === v ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
                   {VIEWS[v]}
                   {v === 'questions' && unassigned.length > 0 && <span className="ml-1.5 rounded-full bg-warning-strong px-1.5 text-xs font-bold text-foreground">{unassigned.length}</span>}
                 </button>
@@ -358,7 +363,7 @@ export default function BriefPage({ id }: { id: number }) {
 
             {/* ---------- at a glance: the 20% ---------- */}
             <div id="sec-top" {...pane('glance')}>
-              <section id="sec-dates" aria-labelledby="dates-h" className="rounded-xl border bg-card px-4 pt-1 pb-3 @2xl:px-5">
+              <section id="sec-dates" aria-labelledby="dates-h" className={cn('rounded-xl border-2 px-4 pt-1 pb-3 shadow-sm @2xl:px-5', BAND[hero ? urgency(hero.days) : 'grey'])}>
                 <div className="flex items-center gap-2">
                   <h2 id="dates-h" className="flex-1 text-sm font-semibold">
                     What is due and when <span className="font-normal text-muted-foreground">· your time ({b.zones.ae.label}) first</span>
@@ -380,19 +385,11 @@ export default function BriefPage({ id }: { id: number }) {
                       {hero.moved_from && <span className="text-sm text-muted-foreground">Moved, was {hero.moved_from}</span>}
                       {clashOf(hero)}
                       <Src src={hero.src} />
-                      <div className="flex flex-wrap items-center gap-3">
-                        {done(hero, 'text-foreground')}
-                        {b.contacts[0]?.email && (
-                          <Button asChild variant="outline" size="sm">
-                            <a href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${hero.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}>Draft email</a>
-                          </Button>
-                        )}
-                      </div>
                     </div>
                     <ol className="flex flex-col text-sm">
                       {later.slice(0, 3).map((d) => (
-                        <li key={d.key} data-row className={cn('flex items-baseline gap-3 border-t py-1.5 @2xl:first:border-t-0', !d.vendor_action && 'text-muted-foreground')}>
-                          <span className="w-10 flex-none text-right text-base font-bold tabular-nums">{d.days}<span className="text-xs font-normal">d</span></span>
+                        <li key={d.key} data-row className={cn('flex items-baseline gap-3 border-t border-foreground/10 py-1.5 @2xl:first:border-t-0', !d.vendor_action && 'text-muted-foreground')}>
+                          <Chip tone={urgency(d.days)} className="w-16 flex-none justify-center font-semibold tabular-nums">{days(d.days)}</Chip>
                           <span className="flex min-w-0 flex-1 flex-col">
                             <span className="flex flex-wrap items-baseline gap-x-2">
                               <b className={cn('leading-snug', d.done && 'line-through')}>{d.name}</b>
@@ -410,7 +407,7 @@ export default function BriefPage({ id }: { id: number }) {
                 )}
               </section>
 
-              <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
+              <div className="grid gap-3 @md:grid-cols-2">
                 <Tile show={show} id="sec-gonogo" title="Can we bid?" hint="Requirements the buyer marks pass or fail. Miss one and we are out." to="musts">
                   <Big>
                     {b.fit.total === 0 ? 'None found' : b.fit.assessed === 0 ? 'Not assessed' : b.fit.met === b.fit.total ? `All ${b.fit.total} met` : `${b.fit.met} of ${b.fit.total} met`}
@@ -423,7 +420,7 @@ export default function BriefPage({ id }: { id: number }) {
                     ))}
                   </div>
                   {checks.map((k) => (
-                    <p key={k.id} className="line-clamp-2"><b>Check {k.id}:</b> {k.text}</p>
+                    <p key={k.id} className="line-clamp-3"><b>Check {k.id}:</b> {k.text}</p>
                   ))}
                   <p className="mt-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {priorities.map((l) => <Chip key={l} tone="red">{l}</Chip>)}
@@ -438,16 +435,15 @@ export default function BriefPage({ id }: { id: number }) {
                         {b.scoring.map((sc, i) => <span key={i} className={BAR[Math.min(i, BAR.length - 1)]} style={{ width: `${sc.weight_pct}%` }} />)}
                       </div>
                       <ul className="flex flex-col gap-0.5">
-                        {b.scoring.slice(0, 3).map((sc, i) => (
+                        {b.scoring.map((sc, i) => (
                           <li key={i} className="flex gap-2">
                             <b className="w-9 flex-none text-right tabular-nums">{sc.weight_pct}%</b>
-                            <span className="truncate">{sc.criterion}</span>
+                            <span>{sc.criterion}</span>
                           </li>
                         ))}
                       </ul>
                       <p className="mt-auto flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                        {b.scoring.length > 3 && `+${b.scoring.length - 3} more`}
-                        <Src src={uniq(b.scoring.flatMap((sc) => sc.src))} />
+                                                <Src src={uniq(b.scoring.flatMap((sc) => sc.src))} />
                       </p>
                     </>
                   ) : (
@@ -458,14 +454,14 @@ export default function BriefPage({ id }: { id: number }) {
                 <Tile show={show} title="Things to watch" hint="Conflicts, moved dates and traps in the documents." to="unusual">
                   {b.watch.length ? (
                     <>
-                      {b.watch.slice(0, 2).map((w, i) => (
+                      {b.watch.slice(0, 3).map((w, i) => (
                         <div key={i} data-row className="flex flex-col gap-0.5">
                           {w.conflict && <Chip tone="red" className="self-start">Documents disagree</Chip>}
-                          <span className={w.conflict ? 'line-clamp-2' : 'line-clamp-1'}>{w.text}</span>
+                          <span className="line-clamp-2">{w.text}</span>
                           <Src src={w.src} />
                         </div>
                       ))}
-                      {b.watch.length > 2 && <p className="mt-auto text-xs text-muted-foreground">+{b.watch.length - 2} more</p>}
+                      {b.watch.length > 3 && <p className="mt-auto text-xs text-muted-foreground">+{b.watch.length - 3} more</p>}
                     </>
                   ) : (
                     <Empty>Nothing unusual found.</Empty>
@@ -483,14 +479,12 @@ export default function BriefPage({ id }: { id: number }) {
                           </div>
                         ))}
                       </div>
-                      {b.terms.slice(0, 1).map((t, i) => (
-                        <p key={i} data-row className="text-muted-foreground">
-                          <span className="line-clamp-1">{t.text}</span> <Src src={t.src} />
+                      {b.terms.slice(0, 3).map((t, i) => (
+                        <p key={i} data-row>
+                          {t.text} <Src src={t.src} />
                         </p>
                       ))}
-                      <div className="mt-auto flex flex-wrap gap-2">
-                        {['Deal Desk', 'Legal'].map((o) => <CopyBtn key={o} label={`Copy for ${o}`} text={termsText(o)} />)}
-                      </div>
+                      {b.terms.length > 3 && <p className="mt-auto text-xs text-muted-foreground">+{b.terms.length - 3} more</p>}
                     </>
                   ) : (
                     <Empty>No unusual terms found.</Empty>
@@ -503,8 +497,9 @@ export default function BriefPage({ id }: { id: number }) {
                       <ul className="flex flex-col gap-2">
                         {b.groups.map((g, i) => (
                           <li key={i} className="flex min-w-0 flex-col">
-                            <b className="truncate">{g.name}</b>
-                            <span className="truncate text-muted-foreground">Lead with: {g.lead_with}</span>
+                            <b>{g.name}</b>
+                            <span>{g.wants}</span>
+                            <span className="text-muted-foreground">Lead with: {g.lead_with}</span>
                           </li>
                         ))}
                       </ul>
@@ -536,18 +531,23 @@ export default function BriefPage({ id }: { id: number }) {
                 </Tile>
               </div>
 
-              <section id="sec-contacts" aria-label="Who you may contact" data-row className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-danger px-4 py-2 text-danger-foreground">
-                {b.contacts[0] ? (
-                  <span className="font-semibold">
-                    Only contact {b.contacts[0].name}
-                    {b.contacts.length > 1 && <span className="font-normal"> (backup: {b.contacts.slice(1).map((c) => c.name).join(', ')})</span>}
+              <section id="sec-contacts" aria-label="Who you may contact" data-row className="flex items-start gap-3 rounded-xl bg-destructive px-4 py-3 text-destructive-foreground">
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 flex-none" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  {b.contacts[0] ? (
+                    <b>
+                      Only contact {b.contacts[0].name}
+                      {b.contacts.length > 1 && <span className="font-normal"> (backup: {b.contacts.slice(1).map((c) => c.name).join(', ')})</span>}
+                    </b>
+                  ) : (
+                    <b>No buyer contact found</b>
+                  )}
+                  {b.contact_rule && <span>{b.contact_rule.text}</span>}
+                  <span className="flex flex-wrap items-center gap-x-3">
+                    {b.contacts[0]?.email && <a className="inline-flex min-h-11 items-center font-medium text-destructive-foreground underline underline-offset-4 md:min-h-0" href={`mailto:${b.contacts[0].email}`}>{b.contacts[0].email}</a>}
+                    <Src src={uniq([...(b.contact_rule?.src ?? []), ...b.contacts.flatMap((c) => c.src)])} className="text-destructive-foreground [&_button:hover]:text-destructive-foreground" />
                   </span>
-                ) : (
-                  <span className="font-semibold">No buyer contact found</span>
-                )}
-                {b.contact_rule && <span className="min-w-0 flex-[1_1_14rem]">{b.contact_rule.text}</span>}
-                {b.contacts[0]?.email && <a className="inline-flex min-h-11 items-center font-medium text-danger-foreground underline underline-offset-4" href={`mailto:${b.contacts[0].email}`}>{b.contacts[0].email}</a>}
-                <Src src={uniq([...(b.contact_rule?.src ?? []), ...b.contacts.flatMap((c) => c.src)])} className="text-danger-foreground" />
+                </div>
               </section>
 
               <p className="text-xs text-muted-foreground">
@@ -567,7 +567,7 @@ export default function BriefPage({ id }: { id: number }) {
                 {b.deadlines.length ? (
                   b.deadlines.map((d) => (
                     <Row key={d.key}>
-                      <span className="w-20 flex-none"><Chip tone={d.days <= 14 ? 'amber' : 'grey'}>{days(d.days)}</Chip></span>
+                      <span className="w-20 flex-none"><Chip tone={urgency(d.days)}>{days(d.days)}</Chip></span>
                       <span className={cn('flex min-w-0 flex-[1_1_12rem] flex-col', d.done && 'text-muted-foreground line-through')}>
                         <b>{d.name}</b>
                         <span className="text-xs text-muted-foreground">{when(d, b)}{d.moved_from && ` · moved, was ${d.moved_from}`}</span>
@@ -575,6 +575,11 @@ export default function BriefPage({ id }: { id: number }) {
                       <span className="flex basis-full flex-wrap items-center justify-between gap-x-3 sm:basis-auto">
                         {clashOf(d)}
                         <Src src={d.src} />
+                        {d.key === hero?.key && b.contacts[0]?.email && (
+                          <Button asChild variant="outline" size="sm">
+                            <a href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${d.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}>Draft email</a>
+                          </Button>
+                        )}
                         {done(d)}
                       </span>
                     </Row>
