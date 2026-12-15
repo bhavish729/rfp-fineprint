@@ -94,6 +94,12 @@ function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
     })
     return () => sub.unsubscribe()
   }, [agent, proposalId])
+  // A thread always starts with his message. If none is left (the server restarted and lost the thread while this tab
+  // stayed open, leaving only "Thought for…" stubs), start clean so the starter questions come back.
+  const orphaned = agent.messages.length > 0 && !agent.isRunning && !agent.messages.some((m) => m.role === 'user')
+  useEffect(() => {
+    if (orphaned) agent.setMessages([])
+  }, [agent, orphaned])
   useConfigureSuggestions(
     {
       available: 'before-first-message',
