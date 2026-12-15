@@ -730,6 +730,12 @@ export default function BriefPage({ id }: { id: number }) {
               </Block>
               <Block id="sec-learned" title="Learned from you">
                 <LearnedList items={b.learned} undo={(lid) => api.undoPref(lid).then(reload)} empty="Nothing yet. Tell the chat what to change and it will remember." />
+                {b.lessons.length > 0 && (
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    <b className="text-foreground">Read with {b.lessons.length} lesson{b.lessons.length === 1 ? '' : 's'} from your past corrections:</b>
+                    <ul className="list-disc pl-4">{b.lessons.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                  </div>
+                )}
               </Block>
               <Block id="sec-sources" title="Sources read" aside={<Button asChild variant="outline" size="sm"><a href={`#/proposals/${id}`}>RFP package</a></Button>}>
                 {b.files.map((f, i) => (

@@ -196,6 +196,7 @@ export function buildBrief(pid: number) {
       withdrawn: reqs.filter((r) => r.withdrawn),
     },
     learned: learned(uid, pid),
+    lessons: (of('lessons')[0]?.lines ?? []) as string[], // from past fact corrections, applied when this package was read
     prefs: { contact_map: map, wording: prefs.wording, deal_order: prefs.deal_order },
   }
 }
