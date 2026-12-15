@@ -29,3 +29,7 @@ Search/filters, snooze, deadline notifications, a real Orbit lookup. One list wi
 ## Status
 
 Server (`server/dashboard.ts`, `GET /api/dashboard`, `fit.assessed` in `brief.ts`), `server/dashboard.test.ts` and routing were already done before the UI-only scope change arrived. Nothing is committed. Screenshots: notes folder, `dashboard-*-390.jpg`.
+
+## Review pass (ui-ux-pro-max, 2026-12-15)
+
+Logo tiles per deal; logo/initials colours darkened to 4.5:1+; 44px filter chips; tabular numbers on times and counts; summary announced as one status phrase; Done ticks update at once (optimistic); one primary action per screen ("+ New RFP"); long conflict chip wraps; larger source tap area; "Try again" on a failed load. Known trade-off: the deal filter scrolls sideways (chip row, with a fade).

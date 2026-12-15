@@ -14,7 +14,13 @@ type Deal = DashboardData['deals'][number]
 const NOW_SHOWN = 3 // more than this and the loud block eats the screen; the rest is one tap away and counted in the tiles
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const COLORS = ['#2563eb', '#7c3aed', '#0d9488', '#d97706', '#db2777', '#4f46e5']
+/** A generated logo tile (initials on the deal's colour). Real logos are not available offline and Acme/Globex are placeholders. */
+function Logo({ name, id, size = 'md' }: { name: string; id: number; size?: 'xs' | 'sm' | 'md' }) {
+  const c = COLORS[id % COLORS.length]
+  const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+  return <span className={`dash-logo ${size}`} style={{ background: `linear-gradient(135deg, ${c}, ${c}b3)` }} aria-hidden="true">{ini}</span>
+}
+const COLORS = ['#1d4ed8', '#6d28d9', '#0f766e', '#b45309', '#be185d', '#4338ca'] // dark enough for white initials at 4.5:1
 const inDays = (n: number) => (n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`)
 /** "Mon Nov 30" from the brief's own "Nov 30, 2026, 1:00 PM"; null for free-text dates. */
 const dayOf = (s: string) => {
@@ -52,7 +58,10 @@ export default function Dashboard() {
     return () => clearInterval(t)
   }, [reading, load])
 
-  const tick = (d: Deadline, done: boolean) => api.task(d.deal.id, d.key, done).then(load, (e: Error) => setErr(e.message))
+  const tick = (d: Deadline, done: boolean) => {
+    setData((x) => x && { ...x, deadlines: x.deadlines.map((r) => (r === d ? { ...r, done } : r)) }) // show it at once, the server confirms below
+    return api.task(d.deal.id, d.key, done).then(load, (e: Error) => (setErr(e.message), load()))
+  }
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
     const files = [...(e.target.files ?? [])]
     e.target.value = ''
@@ -75,7 +84,6 @@ export default function Dashboard() {
     g ? g[1].push(d) : days.push([k, [d]])
   }
   const doneRows = all.filter((d) => d.done && (only == null || d.deal.id === only))
-  const color = (id: number) => COLORS[id % COLORS.length]
 
   const row = (d: Deadline, date = false) => (
     <li key={d.deal.id + d.key} className={'dash-row' + (d.overdue ? ' overdue' : '') + (d.vendor_action ? '' : ' buyer')}>
@@ -91,13 +99,13 @@ export default function Dashboard() {
         </div>
         <When d={d} date={date} />
         <div className="small dash-deal-line">
-          <span className="dash-dot" style={{ background: color(d.deal.id) }} />
-          <a href={`#/p/${d.deal.id}`}>{d.deal.name}</a>
+          <Logo name={d.deal.name} id={d.deal.id} size="sm" />
+          <a href={`#/p/${d.deal.id}`}><b>{d.deal.name}</b></a>
           {!d.vendor_action && <span className="muted"> · buyer date, nothing for you to do</span>}
         </div>
         {(d.conflict || d.moved_from) && (
           <div className="dash-flags">
-            {d.conflict && <Chip tone="red">Sources disagree: confirm the real date first</Chip>}
+            {d.conflict && <span className="chip red dash-wrap">Sources disagree: confirm the real date first</span>}
             {d.moved_from && <span className="muted small">moved from {d.moved_from}</span>}
           </div>
         )}
@@ -128,12 +136,13 @@ export default function Dashboard() {
             <input type="file" multiple accept=".zip,.docx,.xlsx,.pptx,.pdf,.md,.markdown,.txt,.csv" disabled={busy} onChange={upload} />
           </label>
         </div>
-        {err && <div role="alert" className="pr-alert">{err}</div>}
+        {err && <div role="alert" className="pr-alert">{err}{!data && <> <button type="button" className="btn" onClick={load}>Try again</button></>}</div>}
         {!data && !err && <p className="muted">Loading your deals…</p>}
 
         {data && (
           <>
-            <div className="dash-tiles" aria-label="Summary">
+            <div className="dash-tiles">
+              <span className="dash-sr" role="status">{overdueN} overdue, {weekN} for you in the next 7 days, {questions} open questions</span>
               <div className={'dash-tile' + (overdueN ? ' red' : '')}><b>{overdueN}</b><span>overdue</span></div>
               <div className={'dash-tile' + (weekN ? ' amber' : '')}><b>{weekN}</b><span>for you in 7 days</span></div>
               <div className="dash-tile blue"><b>{questions}</b><span>open questions</span></div>
@@ -152,7 +161,7 @@ export default function Dashboard() {
                 <button type="button" aria-pressed={only == null} onClick={() => setOnly(null)}>All deals</button>
                 {data.deals.map((d) => (
                   <button type="button" key={d.id} aria-pressed={only === d.id} onClick={() => setOnly(only === d.id ? null : d.id)}>
-                    <span className="dash-dot" style={{ background: color(d.id) }} />{d.name.split(' ')[0]}
+                    <Logo name={d.name} id={d.id} size="xs" />{d.name.replace(/\s+(Corporation|Corp\.?|Co\.?|Inc\.?|Ltd\.?|LLC)$/i, '')}
                   </button>
                 ))}
               </div>
@@ -194,7 +203,7 @@ export default function Dashboard() {
             <section className="stack" aria-labelledby="win-h">
               <h2 id="win-h" className="sec">Can we win? <span className="muted small">most urgent first · tap a deal for the detail</span></h2>
               {data.deals.length === 0 && <p className="muted">No briefs yet. Tap “+ New RFP” and drop the package.</p>}
-              {data.deals.map((d, i) => <DealCard key={d.id} d={d} color={color(d.id)} open={i === 0 && d.attention.level === 'now'} />)}
+              {data.deals.map((d, i) => <DealCard key={d.id} d={d} open={i === 0 && d.attention.level === 'now'} />)}
             </section>
           </>
         )}
@@ -203,7 +212,7 @@ export default function Dashboard() {
   )
 }
 
-function DealCard({ d, color, open }: { d: Deal; color: string; open: boolean }) {
+function DealCard({ d, open }: { d: Deal; open: boolean }) {
   const [tone, label] = LEVEL[d.attention.level]
   const f = d.fit
   const shown = f.assessed ? f.checks.slice(0, 3) : [] // no capability data: every knock-out is "unknown", not worth listing
@@ -211,7 +220,7 @@ function DealCard({ d, color, open }: { d: Deal; color: string; open: boolean })
   return (
     <details className={`dash-deal ${f.tone}`} open={open}>
       <summary>
-        <span className="dash-stripe" style={{ background: color }} />
+        <Logo name={d.name} id={d.id} />
         <span className="fill grow">
           <span className="dash-line1">
             <b className="dash-name">{d.name}</b>
@@ -252,7 +261,7 @@ function DealCard({ d, color, open }: { d: Deal; color: string; open: boolean })
           {d.next ? <>Next for you: <b>{d.next.name}</b> · <When d={d.next} date /> <Src src={d.next.src} /></> : <span className="muted">Nothing left for you to do before the deadline.</span>}
         </div>
         {d.buying_groups > 0 && <div className="muted small">{d.buying_groups} buying groups to plan around</div>}
-        <a className="btn primary" href={`#/p/${d.id}`}>Open brief</a>
+        <a className="btn" href={`#/p/${d.id}`}>Open brief</a>
       </div>
     </details>
   )

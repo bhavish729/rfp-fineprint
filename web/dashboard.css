@@ -89,3 +89,24 @@
 
 /* an inline <summary> that wraps painted a smear over neighbouring text; keep each source in one box */
 .dash .src summary { display: inline-block; }
+
+/* generated logo tiles replace the colour dots and stripes */
+.dash-logo { flex: none; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; letter-spacing: 0.02em; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.3); }
+.dash-logo.md { width: 44px; height: 44px; border-radius: 12px; font-size: 16px; margin: 0 0 0 12px; align-self: flex-start; }
+.dash-logo.sm { width: 22px; height: 22px; border-radius: 6px; font-size: 10px; }
+.dash-logo.xs { width: 20px; height: 20px; border-radius: 6px; font-size: 9px; }
+.dash-deal-line { gap: 8px; margin-top: 4px; }
+.dash-deal-line a { color: var(--ink); text-decoration: none; } .dash-deal-line a:hover { text-decoration: underline; }
+.dash-filter button { padding-left: 8px; }
+
+/* ui-ux-pro-max review fixes */
+.dash-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dash-tiles { position: relative; }
+.dash .small { font-size: 13px; }
+.dash-when, .dash-tile b, .dash-badge { font-variant-numeric: tabular-nums; } /* times and counts do not jiggle as they change */
+.dash-when b { font-size: 16px; }
+.dash-filter { gap: 8px; } .dash-filter button { min-height: 44px; }
+.dash-tile span { color: var(--ink-2); }
+.dash-now .muted { color: var(--ink-2); } /* #71717a on the pink block is 4.4:1; this is 7:1 */
+.dash .chip.dash-wrap { white-space: normal; } /* a long reason wraps instead of running off a narrow screen */
+.dash .src summary { padding: 8px 2px; margin: -8px -2px; } /* source links get a finger-sized hit area without moving the text */
