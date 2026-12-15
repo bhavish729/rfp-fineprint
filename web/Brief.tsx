@@ -1,4 +1,5 @@
-// The brief Daniel reads between calls: deadlines first, then go/no-go, actions and the deal plan. Every fact carries its source.
+// The brief Daniel reads between calls, phone first: his top 3 things to do, then the 20% that drives his decisions
+// (bid call, who wants what, unusual terms, who he may contact). Everything else sits in "Full brief" or one chat question away.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
 import { PREFS_CHANGED } from './Profile.tsx'
@@ -16,8 +17,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 
-type Tab = 'Brief' | 'Requirements' | 'Commercial' | 'Timeline' | 'Sources'
-const TABS: Tab[] = ['Brief', 'Requirements', 'Commercial', 'Timeline', 'Sources']
+type Tab = 'Details' | 'Requirements' | 'Timeline' | 'Sources'
+const TABS: Tab[] = ['Details', 'Requirements', 'Timeline', 'Sources']
 const BAR_COLORS = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3']
 
 const days = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`)
@@ -82,8 +83,9 @@ function AssignOwner({ topic, names, save }: { topic: string; names: string[]; s
 export default function BriefPage({ id }: { id: number }) {
   const [p, setP] = useState<ProposalDetail | null>(null)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState<Tab>('Brief')
+  const [tab, setTab] = useState<Tab>('Details')
   const [open, setOpen] = useState<string[]>([])
+  const [allTerms, setAllTerms] = useState(false) // 3 terms per team on the page, the rest one tap away
   const reload = useCallback(
     () =>
       api
@@ -109,9 +111,11 @@ export default function BriefPage({ id }: { id: number }) {
     const el = hit ?? sec
     if (!el) return false
     const t = el.closest<HTMLElement>('[data-tab]')?.dataset.tab as Tab | undefined
-    const f = el.closest<HTMLElement>('[data-fold]')?.dataset.fold
+    const folds: string[] = []
+    for (let n = el.closest<HTMLElement>('[data-fold]'); n; n = n.parentElement?.closest<HTMLElement>('[data-fold]') ?? null) folds.push(n.dataset.fold!)
+    const f = folds[0]
     if (t) setTab(t)
-    if (f) setOpen((o) => (o.includes(f) ? o : [...o, f]))
+    if (folds.length) setOpen((o) => [...new Set([...o, ...folds])])
     const label = (section && SECTIONS[section]) || (f && SECTIONS[f as Section]) || where || 'the brief'
     setTarget({ el: hit?.closest<HTMLElement>('[data-row]') ?? el, label, n: Date.now() })
     return true
@@ -178,6 +182,46 @@ export default function BriefPage({ id }: { id: number }) {
   const nd = b.next_deadline
   const checks = b.fit.assessed ? b.fit.items.filter((k) => k.status !== 'Met') : [] // not assessed is not a failure
   const fitTone = b.fit.assessed === 0 ? 'grey' : checks.length ? 'amber' : 'green'
+  const termsText = (o: string) =>
+    b.terms
+      .filter((t) => t.owner === o)
+      .map((t) => `- ${t.text} (${t.src.map((s: { where: string }) => s.where).join(', ')})`)
+      .join('\n')
+  // Your top 3: what he'd regret missing, in that order. Built from the brief's own facts, each keeping its source.
+  type Top = { key: string; title: ReactNode; meta: ReactNode; src: Brief['watch'][number]['src']; badge?: string; loud?: boolean; action?: ReactNode }
+  const unassigned = b.questions.filter((q) => q.owner === 'Unassigned' && !q.done)
+  const deskTerms = b.terms.filter((t) => t.owner === 'Deal Desk')
+  const top: Top[] = [
+    ...(b.do_next
+      ? [{
+          key: 'next', loud: true, badge: `Due ${inDays(b.do_next.days)}`, title: b.do_next.name, meta: when(b.do_next, b), src: b.do_next.src,
+          action: (
+            <>
+              {done(b.do_next)}
+              {b.contacts[0]?.email && (
+                <a className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                  href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${b.do_next.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}>Draft email</a>
+              )}
+            </>
+          ),
+        }]
+      : []),
+    ...b.watch.filter((w) => w.conflict).map((w, i) => {
+      const at = w.text.indexOf(': ')
+      return { key: `conflict${i}`, title: `Confirm the real date: ${at > 0 ? w.text.slice(0, at) : 'documents disagree'}`, meta: at > 0 ? w.text.slice(at + 2) : w.text, src: w.src }
+    }),
+    ...checks.map((k) => ({
+      key: `ko-${k.id}`, title: `Check ${k.id} before bidding`, meta: k.text, src: k.src,
+      action: <CopyBtn label="Copy for your SE" text={`${k.id} (${k.priority}): ${k.text} (${k.src.map((s: { where: string }) => s.where).join(', ')}). Can we meet this?`} />,
+    })),
+    ...(deskTerms.length
+      ? [{ key: 'desk', title: `Get Deal Desk the ${deskTerms.length} unusual terms`, meta: deskTerms.slice(0, 3).map((t) => t.text).join(' · '), src: [], action: <CopyBtn label="Copy for Deal Desk" text={termsText('Deal Desk')} /> }]
+      : []),
+    ...(unassigned.length
+      ? [{ key: 'assign', title: `Assign ${unassigned.length} open question${unassigned.length === 1 ? '' : 's'}`, meta: [...new Set(unassigned.map((q) => q.topic))].join(', '), src: [],
+          action: <Button variant="outline" size="sm" onClick={() => focus({ section: 'questions' })}>Assign</Button> }]
+      : []),
+  ].slice(0, 3)
   const watchRow = (w: Brief['watch'][number], i: number) => (
     <div data-row className="flex items-start gap-2.5 py-1" key={i}>
       <span aria-hidden="true" className={cn('mt-1.5 size-2 flex-none rounded-full', w.conflict ? 'bg-destructive' : 'bg-warning-strong')} />
@@ -299,7 +343,8 @@ export default function BriefPage({ id }: { id: number }) {
     <>
       <TopBar brief={b} proposalId={id}>
         <span className="text-muted-foreground">
-          <span className="hidden md:inline">Proposals / </span>
+          <a className="hidden text-muted-foreground underline-offset-4 hover:underline md:inline" href="#/">Your deals</a>
+          <span className="hidden md:inline"> / </span>
           <b className="text-foreground">{p.name}</b>
         </span>
         <span className="flex-1" />
@@ -325,90 +370,161 @@ export default function BriefPage({ id }: { id: number }) {
 
       <div className="mx-auto grid max-w-[1440px] items-start gap-6 p-4 md:grid-cols-[minmax(0,1fr)_minmax(340px,min(40%,520px))] md:p-6">
         <main ref={main} className="flex min-w-0 flex-col gap-4">
-          {b.as_of_fixed && (
-            <Card className="flex-row flex-wrap items-center gap-2 px-4 py-2">
-              <Chip tone="amber">Demo date</Chip>
-              <span className="flex-1">Counted from {b.as_of}, not today.</span>
-              <Button variant="outline" onClick={() => setAsOf(null)}>Use today</Button>
-            </Card>
-          )}
+          <header id="sec-buyer" className="flex flex-col gap-1">
+            <h1 className="text-xl leading-tight font-bold">{buyer}</h1>
+            {b.buyer && (
+              <p className="text-muted-foreground">
+                {b.buyer.buying} <Src src={b.buyer.src} />
+              </p>
+            )}
+          </header>
 
-          <section id="sec-deadline" aria-label="Next deadline" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-inverse px-4 py-3 text-inverse-foreground">
-            {nd ? (
-              <>
-                <Badge variant="urgent">Next deadline · {inDays(nd.days)}</Badge>
-                <b className="text-base">{nd.name}</b>
-                <div className="basis-full leading-snug text-inverse-muted">
-                  {nd.ae === nd.client ? (
-                    <div>{nd.ae}</div>
-                  ) : (
-                    <>
-                      <div><b className="text-inverse-foreground">{nd.ae}</b> {b.zones.ae.label}</div>
-                      <div>{nd.client} {b.zones.client.label}</div>
-                    </>
-                  )}
-                </div>
-                <Src src={nd.src} className="text-inverse-muted" />
-              </>
+          <section id="sec-top" aria-labelledby="top-h" className="flex flex-col gap-2">
+            <h2 id="top-h" className="text-base font-semibold">Your top 3</h2>
+            {top.length ? (
+              <ol className="flex flex-col gap-2">
+                {top.map((t, i) => (
+                  <li key={t.key} data-row className={cn('flex flex-col gap-2 rounded-xl border px-4 py-3', t.loud ? 'border-inverse bg-inverse text-inverse-foreground' : 'bg-card')}>
+                    <div className="flex items-start gap-3">
+                      <span aria-hidden="true" className={cn('mt-0.5 grid size-6 flex-none place-items-center rounded-full text-xs font-bold', t.loud ? 'bg-warning-strong text-foreground' : 'bg-muted')}>{i + 1}</span>
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        {t.badge && <Badge variant="urgent">{t.badge}</Badge>}
+                        <b className="leading-snug">{t.title}</b>
+                        <span className={cn('line-clamp-3 text-sm', t.loud ? 'text-inverse-muted' : 'text-muted-foreground')}>{t.meta}</span>
+                        <Src src={t.src} className={t.loud ? 'text-inverse-muted' : undefined} />
+                      </div>
+                    </div>
+                    {t.action && <div className={cn('flex flex-wrap items-center gap-2 pl-9', t.loud && '[&_label]:text-inverse-foreground')}>{t.action}</div>}
+                  </li>
+                ))}
+              </ol>
             ) : (
-              <span>No upcoming deadlines as of {b.as_of}</span>
+              <Card className="px-4 py-3">Nothing needs you right now{nd ? `. Next date: ${nd.name}, ${when(nd, b)}` : ''}.</Card>
+            )}
+            {nd && b.do_next && nd.key !== b.do_next.key && (
+              <p className="text-xs text-muted-foreground">Next date (no action for you): {nd.name}, {when(nd, b)} <Src src={nd.src} /></p>
             )}
           </section>
 
+            <p className="-mt-2 text-xs text-muted-foreground">
+              {b.files.length} files read · {b.stats.ok} of {b.stats.total} quotes verified
+              {b.as_of_fixed && (
+                <>
+                  {' · '}counted from {b.as_of} (demo date){' '}
+                  <Button variant="link" size="sm" className="h-auto min-h-11 px-1 text-xs" onClick={() => setAsOf(null)}>Use today</Button>
+                </>
+              )}
+            </p>
+
+          <section id="sec-gonogo" aria-labelledby="bid-h" className="flex flex-col gap-2">
+            <h2 id="bid-h" className="text-base font-semibold">Should we bid?</h2>
+            <Card className="flex-row flex-wrap items-center gap-2 px-4 py-3">
+              <Chip tone={fitTone}>{b.fit.assessed === 0 ? 'Not assessed' : b.fit.met === b.fit.total ? 'All met' : 'Check'}</Chip>
+              <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
+                <b>{b.fit.total === 0 ? 'No knock-outs found' : b.fit.assessed === 0 ? `${b.fit.total} knock-outs, no capability data yet` : `${b.fit.met} of ${b.fit.total} knock-outs met`}</b>
+                {checks.length > 0 && <span> · check {checks.map((k) => k.id).join(', ')} before bidding</span>}
+              </span>
+              <Badge variant="outline">Sample Orbit data</Badge>
+            </Card>
+            {b.headline[0] && (
+              <p data-row>
+                {b.headline[0].label}: <b>{b.headline[0].value}</b> <Src src={b.headline[0].src} />
+              </p>
+            )}
+
+          </section>
+
+          <section id="sec-wants" aria-labelledby="wants-h" className="flex flex-col gap-2">
+            <h2 id="wants-h" className="text-base font-semibold">Who wants what at {buyer}</h2>
+            <Card className="gap-0 px-4 py-1">
+              {b.groups.length ? (
+                b.groups.map((g, i) => (
+                  <Row key={i}>
+                    <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">
+                      <b>{g.name}</b>: {g.wants}. <span className="text-muted-foreground">Lead with: {g.lead_with}.</span>
+                    </span>
+                    <Src src={g.src} />
+                  </Row>
+                ))
+              ) : (
+                <Empty>No buying groups found.</Empty>
+              )}
+            </Card>
+          </section>
+
+          <section id="sec-terms" aria-labelledby="terms-h" className="flex flex-col gap-2">
+            <h2 id="terms-h" className="text-base font-semibold">Unusual terms</h2>
+            {b.terms.length ? (
+              ['Deal Desk', 'Legal'].map((o) => {
+                const ts = b.terms.filter((t) => t.owner === o)
+                if (!ts.length) return null
+                return (
+                  <Card key={o} className="gap-0 px-4 py-2">
+                    <div className="flex flex-wrap items-center gap-2 pb-1">
+                      <Chip tone={o === 'Legal' ? 'violet' : 'blue'}>For {o} · {ts.length}</Chip>
+                      <span className="flex-1" />
+                      <CopyBtn label={`Copy for ${o}`} text={termsText(o)} />
+                    </div>
+                    {(allTerms ? ts : ts.slice(0, 3)).map((t, i) => (
+                      <Row key={i}>
+                        <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">{t.text}</span>
+                        <Src src={t.src} />
+                      </Row>
+                    ))}
+                    {ts.length > 3 && (
+                      <Button variant="ghost" size="sm" className="self-start px-0" aria-expanded={allTerms} onClick={() => setAllTerms(!allTerms)}>
+                        {allTerms ? 'Show fewer' : `Show all ${ts.length}`}
+                      </Button>
+                    )}
+                  </Card>
+                )
+              })
+            ) : (
+              <Empty>No unusual terms found.</Empty>
+            )}
+          </section>
+
+          <section id="sec-contacts" aria-labelledby="contacts-h" className="flex flex-col gap-2">
+            <h2 id="contacts-h" className="text-base font-semibold">Who you may contact</h2>
+            {b.contact_rule && (
+              <div data-row className="rounded-lg bg-danger px-3 py-2 text-danger-foreground">
+                {b.contact_rule.text} <Src src={b.contact_rule.src} className="text-danger-foreground" />
+              </div>
+            )}
+            <Card className="gap-0 px-4 py-1">
+              {b.contacts.length ? (
+                b.contacts.map((c, i) => (
+                  <Row key={i}>
+                    <span className="min-w-0 flex-[1_1_12rem]">
+                      <b>{c.name}</b> · {c.role}
+                    </span>
+                    {c.email && <a className={cn(buttonVariants({ variant: 'link', size: 'sm' }), 'px-0')} href={`mailto:${c.email}`}>{c.email}</a>}
+                    <Src src={c.src} />
+                  </Row>
+                ))
+              ) : (
+                <Empty>No contacts found.</Empty>
+              )}
+            </Card>
+          </section>
+
+          <Accordion type="multiple" value={open} onValueChange={setOpen}>
+            <AccordionItem value="full" id="sec-full" data-fold="full" className="rounded-xl border bg-card px-4 last:border-b">
+              <AccordionTrigger className="text-sm font-semibold hover:no-underline">
+                <span className="flex-1">
+                  Full brief
+                  <span className="block text-xs font-normal text-muted-foreground">All deadlines and watch-outs, knock-outs, scoring, team questions, deal plan, {b.requirements.total} requirements, timeline, sources</span>
+                </span>
+              </AccordionTrigger>
+              <AccordionContent forceMount className="flex flex-col gap-3">
           <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="gap-4">
-            <TabsList aria-label="Brief sections" className="w-full justify-start overflow-x-auto [scrollbar-width:none] md:w-fit">
+            <TabsList aria-label="Full brief sections" className="w-full justify-start overflow-x-auto [scrollbar-width:none] md:w-fit">
               {TABS.map((t) => (
                 <TabsTrigger key={t} value={t} className="flex-none px-3">{t}</TabsTrigger>
               ))}
             </TabsList>
 
-            <TabsContent value="Brief" forceMount data-tab="Brief" className="flex flex-col gap-3">
-              <Card id="sec-gonogo" className={cn('flex-row flex-wrap items-center gap-2 border-l-[6px] px-4 py-3',
-                fitTone === 'amber' ? 'border-l-warning-strong' : fitTone === 'green' ? 'border-l-success-foreground' : 'border-l-input')}>
-                <Chip tone={fitTone}>{b.fit.assessed === 0 ? 'Not assessed' : b.fit.met === b.fit.total ? 'All met' : 'Check'}</Chip>
-                <span className="min-w-0 flex-[1_1_55%] [overflow-wrap:anywhere]">
-                  <b>{b.fit.total === 0 ? 'No knock-outs found' : b.fit.assessed === 0 ? `${b.fit.total} knock-outs, no capability data` : `${b.fit.met} of ${b.fit.total} knock-outs met`}</b>
-                  {checks.length > 0 && <span> · check {checks.map((k) => k.id).join(', ')} before bidding</span>}
-                </span>
-                <Chip tone="amber">Sample Orbit data</Chip>
-              </Card>
-
-              <section id="sec-watch" className="flex flex-col gap-1" aria-labelledby="watch-h">
-                <h2 id="watch-h" className="text-[15px] font-semibold">Watch out for</h2>
-                {b.watch.length ? b.watch.slice(0, 3).map(watchRow) : <Empty>Nothing to watch out for.</Empty>}
-              </section>
-
-              {b.do_next && (
-                <Card id="sec-do-next" className="flex-row flex-wrap items-center gap-3 border-2 border-warning-strong px-4 py-3">
-                  <Badge variant="warning" className="px-3 py-1 font-bold">Do this next · {inDays(b.do_next.days)}</Badge>
-                  <div className="min-w-[200px] flex-1 [overflow-wrap:anywhere]">
-                    <b>{b.do_next.name}</b>
-                    <div className="text-xs text-muted-foreground">
-                      {when(b.do_next, b)} <Src src={b.do_next.src} />
-                    </div>
-                  </div>
-                  {b.contacts[0]?.email && (
-                    <a
-                      className={buttonVariants()}
-                      href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${b.do_next.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}
-                    >
-                      Draft email
-                    </a>
-                  )}
-                  {done(b.do_next)}
-                </Card>
-              )}
-
-              <section id="sec-buyer" className="flex flex-col gap-0.5">
-                <h1 className="text-lg leading-tight font-bold">{b.buyer ? `${b.buyer.name}: ${b.buyer.buying}` : p.name}</h1>
-                {b.buyer && <Src src={b.buyer.src} />}
-                {b.headline[0] && (
-                  <div data-row>
-                    {b.headline[0].label}: <b>{b.headline[0].value}</b> <Src src={b.headline[0].src} />
-                  </div>
-                )}
-              </section>
-
+            <TabsContent value="Details" forceMount data-tab="Details" className="flex flex-col gap-3">
               <Accordion type="multiple" value={open} onValueChange={setOpen} className="flex flex-col gap-2">
                 {b.learned.length > 0 && (
                   <Fold id="learned" title="Learned from you" count={b.learned.length}>
@@ -554,27 +670,6 @@ export default function BriefPage({ id }: { id: number }) {
                   )}
                 </Fold>
 
-                <Fold id="contacts" title={`Who we may contact at ${buyer}`} count={b.contacts.length}>
-                  {b.contacts.length ? (
-                    b.contacts.map((c, i) => (
-                      <div data-row className="border-t py-2 first:border-t-0" key={i}>
-                        <b>{c.name}</b> · {c.role}
-                        <div className="flex flex-wrap items-center gap-2">
-                          {c.email && <a className={cn(buttonVariants({ variant: 'link', size: 'sm' }), 'px-0')} href={`mailto:${c.email}`}>{c.email}</a>}
-                          <Src src={c.src} />
-                        </div>
-                      </div>
-                    ))
-                  ) : (
-                    <Empty>No contacts found.</Empty>
-                  )}
-                  {b.contact_rule && (
-                    <div data-row className="rounded-lg bg-danger px-3 py-2 text-danger-foreground">
-                      {b.contact_rule.text} <Src src={b.contact_rule.src} className="text-danger-foreground" />
-                    </div>
-                  )}
-                </Fold>
-
                 <Fold id="deal-plan" title="Deal plan" count={b.deal_order.length}>
                   <div className="flex flex-col gap-3">{b.deal_order.map((k: string) => blocks[k])}</div>
                 </Fold>
@@ -603,8 +698,6 @@ export default function BriefPage({ id }: { id: number }) {
               </Card>
             </TabsContent>
 
-            {/* the Commercial tab shows the same terms block; it is rendered once, here only when the tab is open, so a fact is found in one place */}
-            <TabsContent value="Commercial" data-tab="Commercial" id="sec-commercial">{tab === 'Commercial' && blocks.terms}</TabsContent>
 
             <TabsContent value="Timeline" forceMount data-tab="Timeline" id="sec-timeline">
               <Card className="gap-1 px-4 py-4">
@@ -644,6 +737,9 @@ export default function BriefPage({ id }: { id: number }) {
               </Card>
             </TabsContent>
           </Tabs>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         </main>
 
         <aside id="chat" className="min-w-0 md:sticky md:top-4 md:max-h-[calc(100vh-32px)] md:overflow-y-auto">

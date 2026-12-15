@@ -24,30 +24,30 @@ import { Label } from '@/components/ui/label'
 
 /** Every part of the brief the chat can point at; the ids are the `sec-…` ids in Brief.tsx. */
 export const SECTIONS = {
-  deadline: 'Next deadline',
-  gonogo: 'Go / no-go',
-  watch: 'Watch out for',
-  'do-next': 'Do this next',
+  top: 'Your top 3',
   buyer: 'Buyer and why now',
+  gonogo: 'Should we bid?',
+  wants: 'Who wants what',
+  terms: 'Unusual terms',
+  contacts: 'Who you may contact',
+  full: 'Full brief',
   learned: 'Learned from you',
   'watch-all': 'All watch-outs',
   knockouts: 'Knock-outs',
   scoring: 'How the buyer scores',
   deadlines: 'All deadlines',
   questions: 'Questions for our team',
-  contacts: 'Who we may contact',
   'deal-plan': 'Deal plan',
   goals: 'Goals and volumes',
-  requirements: 'Requirements tab',
-  commercial: 'Commercial tab',
-  timeline: 'Timeline tab',
-  sources: 'Sources tab',
+  requirements: 'Requirements',
+  timeline: 'Timeline',
+  sources: 'Sources',
 } as const
 export type Section = keyof typeof SECTIONS
 /** Scroll the brief to a section and/or the fact cited at `where`, open it, ring it. False when it is not in the brief. */
 export type Focus = (t: { section?: Section; where?: string }) => boolean
 // where an approved change shows up in the brief
-const CHANGED: Record<string, Section> = { deal_order: 'deal-plan', contact: 'questions', timezone: 'deadline', wording: 'learned' }
+const CHANGED: Record<string, Section> = { deal_order: 'deal-plan', contact: 'questions', timezone: 'top', wording: 'learned' }
 
 type Shared = { proposalId: number; prefs: PrefRow[]; refresh: () => void; reload: () => Promise<unknown>; focus: Focus }
 const Ctx = createContext<Shared>(null!)
