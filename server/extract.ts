@@ -60,7 +60,7 @@ type Lift<T> = T extends (infer U)[]
 /** What the rest of the app works with: every cited fact carries a `src` list that verify() marks ok or not. */
 export type Extraction = Lift<Wire>
 
-function lift(n: any): any {
+export function lift(n: any): any {
   if (Array.isArray(n)) return n.map(lift)
   if (!n || typeof n !== 'object') return n
   const { ref, quote, ...rest } = n
@@ -117,4 +117,23 @@ export async function extract(packageText: string, wording: string[]): Promise<E
     }),
   )
   return lift(Object.assign({}, ...parts))
+}
+
+export type Usage = { input: number; output: number }
+/** One of the three parts, reading only the chunks retrieval picked for it (the large-package path; extract() sends everything). */
+export async function extractPart(i: number, context: string, wording: string[]) {
+  if (!process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN)
+    throw new Error('No Claude API key. Put ANTHROPIC_API_KEY=... in rfp-brief/.env, then press Run again.')
+  const client = new Anthropic()
+  const prefs = wording.length ? `\n\nThis AE has asked for these wording preferences in every brief:\n${wording.map((w) => `- ${w}`).join('\n')}` : ''
+  const content = `Here are the chunks of the package that retrieval selected for you (not the whole package: if something is not here, leave it empty). Each chunk starts with its id in square brackets and its location.\n\n${context}`
+  const res = await client.messages.parse({
+    model: MODEL, max_tokens: 16000, system: SYSTEM + prefs,
+    messages: [{ role: 'user', content }],
+    output_config: { format: zodOutputFormat(PARTS[i] as any) },
+  })
+  if (res.stop_reason === 'refusal') throw new Error('Claude declined to read this package.')
+  if (res.stop_reason === 'max_tokens') throw new Error('Part produced more output than one call allows.')
+  if (!res.parsed_output) throw new Error('Claude returned output that did not match the expected fields.')
+  return { out: res.parsed_output as any, usage: { input: res.usage.input_tokens, output: res.usage.output_tokens } as Usage }
 }

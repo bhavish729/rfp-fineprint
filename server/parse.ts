@@ -25,7 +25,9 @@ export type ParsedFile = {
 }
 
 const MAX_BYTES = 30 * 1024 * 1024
-const MAX_FILES = 50
+export const MAX_FILES = 50
+/** Most files one upload may hold. Only the large-package (RAG) path may read more than MAX_FILES; the pipeline enforces MAX_FILES on the standard path. */
+export const UPLOAD_MAX_FILES = 1000
 const KINDS: Record<string, Kind> = {
   '.docx': 'docx', '.xlsx': 'xlsx', '.pptx': 'pptx', '.pdf': 'pdf',
   '.md': 'text', '.markdown': 'text', '.txt': 'text', '.csv': 'csv',
@@ -36,7 +38,7 @@ export const ACCEPTED = 'Word .docx, Excel .xlsx, PowerPoint .pptx, PDF, Markdow
  * Flattens zips and drops junk. Names are reduced to their basename and the zip's folders are kept apart in `folder`,
  * with "." and ".." dropped, so they are only shown, never used as a disk path.
  */
-export function expandUploads(uploads: Upload[], depth = 0): { files: Upload[]; skipped: string[] } {
+export function expandUploads(uploads: Upload[], depth = 0, maxFiles = MAX_FILES): { files: Upload[]; skipped: string[] } {
   const files: Upload[] = []
   const skipped: string[] = []
   for (const u of uploads) {
@@ -51,14 +53,14 @@ export function expandUploads(uploads: Upload[], depth = 0): { files: Upload[]; 
         // originalSize is checked before inflating, so a zip bomb is never unpacked
         filter: (f) => !f.name.endsWith('/') && f.originalSize <= MAX_BYTES,
       })
-      const r = expandUploads(Object.entries(inner).map(([n, bytes]) => ({ name: n, bytes })), 1)
+      const r = expandUploads(Object.entries(inner).map(([n, bytes]) => ({ name: n, bytes })), 1, maxFiles)
       files.push(...r.files)
       skipped.push(...r.skipped)
     } else if (KINDS[ext]) files.push({ name, bytes: u.bytes, folder })
     else if (['.doc', '.xls', '.ppt'].includes(ext)) skipped.push(`${name} (old Office format: save it as ${ext}x and upload again)`)
     else skipped.push(`${name} (not read; we read ${ACCEPTED})`)
   }
-  if (files.length > MAX_FILES) throw new Error(`Too many files: ${files.length} (limit ${MAX_FILES})`)
+  if (files.length > maxFiles) throw new Error(`Too many files: ${files.length} (limit ${maxFiles})`)
   return { files, skipped }
 }
 

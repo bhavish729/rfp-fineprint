@@ -7,3 +7,5 @@ seed
 .demo-password
 .copilotkit
 fixtures/Acme_Co_RFP.zip
+rag/.venv
+__pycache__

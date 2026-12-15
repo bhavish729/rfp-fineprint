@@ -8,6 +8,7 @@
     "build": "vite build",
     "test": "node --test server/*.test.ts",
     "check": "node --env-file-if-exists=.env server/check.ts",
+    "rag": "uv run --directory rag python -m rag.service",
     "seed": "node server/seed.ts",
     "deploy": "vite build && node server/seed.ts && wrangler deploy --containers-rollout immediate && sleep 300 && wrangler deploy --containers-rollout none --var BUILD:$(date +%s) && wrangler pages deploy --cwd pages --branch main --commit-dirty=true"
   },
