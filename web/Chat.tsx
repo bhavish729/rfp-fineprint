@@ -15,6 +15,7 @@ import '@copilotkit/react-core/v2/styles.css'
 import './chat.css'
 import { api, type Brief, type PrefRow, type Source } from './api.ts'
 import { Chip, Src } from './ui.tsx'
+import { useMe } from './user.ts'
 
 const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal Desk terms', team: 'Team' }
 
@@ -38,6 +39,8 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
     api.packageText(proposalId).then(setPkg).catch(() => {})
   }, [proposalId, refresh])
 
+  const me = useMe()
+  useAgentContext({ description: 'The account executive reading this brief (address them as this person)', value: me ? { name: me.name, title: me.title } : null })
   useAgentContext({ description: 'The current brief, with the source location of every fact', value: brief as any })
   useAgentContext({ description: 'The full RFP package text; each chunk is headed by its source location in [brackets]', value: pkg })
   useAgentContext({ description: 'Preferences saved so far (proposal_id null = every brief)', value: prefs as any })

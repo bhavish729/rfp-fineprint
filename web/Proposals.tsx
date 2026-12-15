@@ -70,7 +70,6 @@ export default function Proposals({ openId }: { openId?: number }) {
       <TopBar>
         <a className="muted" href="#/">All deals</a>
         <span className="grow" />
-        <span className="muted small">Daniel Ortiz</span>
       </TopBar>
       <div className="page">
         <aside aria-label="Proposals" className="card pr-list">

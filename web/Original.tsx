@@ -39,6 +39,9 @@ function Pdf(p: Props) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   useEffect(() => setWidth(box.current?.clientWidth ?? 600), [])
+  // fetched here, not by pdf.js, so the request carries the signed-in user
+  const [file, setFile] = useState<{ data: Uint8Array } | null>(null)
+  useEffect(() => void bytes(p).then((b) => setFile({ data: new Uint8Array(b) }), (e: Error) => p.onFail(e.message)), [p.pid, p.view.file.id])
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)
   return (
     <div ref={box} className="orig-pdf">
@@ -47,8 +50,8 @@ function Pdf(p: Props) {
         <span className="grow" style={{ textAlign: 'center' }}>Page {page}{pages ? ` of ${pages}` : ''}{page === cited ? ' · cited' : ''}</span>
         <button type="button" className="btn" disabled={!!pages && page >= pages} onClick={() => setPage(page + 1)}>Next page</button>
       </div>
-      {width > 0 && (
-        <Document file={api.rawUrl(p.pid, p.view.file.id)} onLoadSuccess={(d) => setPages(d.numPages)} onLoadError={(e) => p.onFail(e.message)} loading={<p className="muted">Opening the PDF…</p>}>
+      {width > 0 && file && (
+        <Document file={file} onLoadSuccess={(d) => setPages(d.numPages)} onLoadError={(e) => p.onFail(e.message)} loading={<p className="muted">Opening the PDF…</p>}>
           <Page
             pageNumber={page}
             width={width}

@@ -123,7 +123,6 @@ export default function Dashboard() {
       <TopBar>
         <span className="muted">All deals</span>
         <span className="grow" />
-        <span className="muted small">Daniel Ortiz</span>
       </TopBar>
       <div className="dash">
         <div className="row dash-head">
@@ -139,7 +138,18 @@ export default function Dashboard() {
         {err && <div role="alert" className="pr-alert">{err}{!data && <> <button type="button" className="btn" onClick={load}>Try again</button></>}</div>}
         {!data && !err && <p className="muted">Loading your deals…</p>}
 
-        {data && (
+        {data && !data.deals.length && !data.pending.length && (
+          <section className="card stack dash-empty" aria-labelledby="empty-h">
+            <h2 id="empty-h">No deals yet</h2>
+            <p className="muted">Drop an RFP package (a zip, or the files themselves) and the brief appears here once it is read.</p>
+            <label className={'btn primary pr-file' + (busy ? ' off' : '')}>
+              {busy ? 'Uploading…' : '+ New RFP'}
+              <input type="file" multiple accept=".zip,.docx,.xlsx,.pptx,.pdf,.md,.markdown,.txt,.csv" disabled={busy} onChange={upload} />
+            </label>
+          </section>
+        )}
+
+        {data && (data.deals.length > 0 || data.pending.length > 0) && (
           <>
             <div className="dash-tiles">
               <span className="dash-sr" role="status">{overdueN} overdue, {weekN} for you in the next 7 days, {questions} open questions</span>
@@ -202,7 +212,7 @@ export default function Dashboard() {
 
             <section className="stack" aria-labelledby="win-h">
               <h2 id="win-h" className="sec">Can we win? <span className="muted small">most urgent first · tap a deal for the detail</span></h2>
-              {data.deals.length === 0 && <p className="muted">No briefs yet. Tap “+ New RFP” and drop the package.</p>}
+              {data.deals.length === 0 && <p className="muted">No finished briefs yet.</p>}
               {data.deals.map((d, i) => <DealCard key={d.id} d={d} open={i === 0 && d.attention.level === 'now'} />)}
             </section>
           </>

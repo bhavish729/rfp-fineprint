@@ -3,6 +3,7 @@ import { Fragment, Suspense, lazy, useEffect, useRef, useState, type ReactNode }
 import { createPortal } from 'react-dom'
 import { api, type Source, type SourceView, type Verdict } from './api.ts'
 import { findQuote } from './quote.ts'
+import { signOut, useMe } from './user.ts'
 
 const Original = lazy(() => import('./Original.tsx'))
 
@@ -204,9 +205,23 @@ function SourceViewer({ s, onClose }: { s: Source; onClose: () => void }) {
 }
 
 /** The white bar at the top of both screens. `children` sits after the Orbit mark; put a <span className="grow" /> to push items right. */
+/** The signed-in account executive, with the way back to the picker. */
+function Me() {
+  const me = useMe()
+  if (!me) return null
+  return (
+    <span className="me">
+      <img src={me.photo_url} alt="" />
+      <span className="small">{me.name}</span>
+      <a className="small" href="#/signin" onClick={() => signOut()}>Switch user</a>
+    </span>
+  )
+}
+
 export const TopBar = ({ children }: { children: ReactNode }) => (
   <header className="topbar">
     <a className="brand" href="#/" style={{ color: 'inherit', textDecoration: 'none' }}>Orbit</a>
     {children}
+    <Me />
   </header>
 )

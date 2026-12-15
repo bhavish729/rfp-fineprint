@@ -1,6 +1,7 @@
 // Every call the UI makes. The shapes come straight from the server code, so they cannot drift.
 import type { Brief } from '../server/brief.ts'
 import type { Dashboard } from '../server/dashboard.ts'
+import { signOut } from './user.ts'
 export type { Brief, Dashboard }
 
 /** `chat`: set when the citation came from a chat answer, not a stored fact (its feedback records the answer). */
@@ -40,6 +41,7 @@ export type PrefRow = { id: number; proposal_id: number | null; key: PrefKey; va
 async function j<T>(req: Promise<Response>): Promise<T> {
   const res = await req
   const body = await res.json().catch(() => ({}))
+  if (res.status === 401) signOut() // the id was not recognised: back to the picker
   if (!res.ok) throw new Error(body.error ?? `Request failed (${res.status})`)
   return body as T
 }

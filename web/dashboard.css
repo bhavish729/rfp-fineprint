@@ -110,3 +110,5 @@
 .dash-now .muted { color: var(--ink-2); } /* #71717a on the pink block is 4.4:1; this is 7:1 */
 .dash .chip.dash-wrap { white-space: normal; } /* a long reason wraps instead of running off a narrow screen */
 .dash .src summary { padding: 8px 2px; margin: -8px -2px; } /* source links get a finger-sized hit area without moving the text */
+
+.dash-empty { align-items: flex-start; } .dash-empty p { margin: 0; }
