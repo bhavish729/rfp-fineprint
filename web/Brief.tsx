@@ -29,6 +29,17 @@ function CopyBtn({ text, label, primary }: { text: string; label: string; primar
   )
 }
 
+/** A collapsed section: native details/summary, so keyboard and screen readers work with no extra code. */
+const Fold = ({ title, count, children }: { title: string; count?: number; children: ReactNode }) => (
+  <details className="fold">
+    <summary>
+      <span className="grow">{title}</span>
+      {count != null && <span className="chip grey">{count}</span>}
+    </summary>
+    <div className="fold-body stack-sm">{children}</div>
+  </details>
+)
+
 const Empty = ({ children }: { children: ReactNode }) => <p className="muted small">{children}</p>
 
 function AssignOwner({ topic, names, save }: { topic: string; names: string[]; save: (topic: string, who: string) => Promise<unknown> }) {
@@ -115,6 +126,8 @@ export default function BriefPage({ id }: { id: number }) {
   const assign = (topic: string, who: string) => api.savePref({ proposal_id: null, origin: id, key: 'contact_map', value: { [topic]: who } }).then(reload)
   const owners = [...new Set(Object.values(b.prefs.contact_map).filter((n) => !/^Person [A-Z]$/.test(n)))]
   const nd = b.next_deadline
+  const checks = b.fit.assessed ? b.fit.items.filter((k) => k.status !== 'Met') : [] // not assessed is not a failure
+  const fitTone = b.fit.assessed === 0 ? 'grey' : checks.length ? 'amber' : 'green'
 
   const blocks: Record<string, ReactNode> = {
     terms: (
@@ -226,34 +239,35 @@ export default function BriefPage({ id }: { id: number }) {
     <>
       <TopBar>
         <span className="muted">
-          Proposals / <b className="ink">{p.name}</b>
+          <span className="crumb">Proposals / </span><b className="ink">{p.name}</b>
         </span>
-        {b.buyer?.rfp_reference && <Chip>{b.buyer.rfp_reference}</Chip>}
-        <Chip tone="blue">{b.files.length} files read</Chip>
-        <Chip tone={b.stats.ok === b.stats.total ? 'green' : 'amber'}>
-          {b.stats.ok} of {b.stats.total} quotes verified
-        </Chip>
         <span className="grow" />
-        <a className="btn" href={`#/proposals/${id}`}>
-          All proposals
-        </a>
-        <label className="row small muted">
-          As of
-          <input type="date" className="date" value={b.as_of} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
-        </label>
-        {b.as_of_fixed && (
-          <button type="button" className="btn" onClick={() => setAsOf(null)}>
-            Today
-          </button>
-        )}
+        <details className="bar-more">
+          <summary className="btn">Brief info</summary>
+          <div className="bar-pop card stack-sm">
+            {b.buyer?.rfp_reference && <Chip>{b.buyer.rfp_reference}</Chip>}
+            <Chip tone="blue">{b.files.length} files read</Chip>
+            <Chip tone={b.stats.ok === b.stats.total ? 'green' : 'amber'}>
+              {b.stats.ok} of {b.stats.total} quotes verified
+            </Chip>
+            <a className="btn" href={`#/proposals/${id}`}>All proposals</a>
+            <label className="row small muted">
+              As of
+              <input type="date" className="date" value={b.as_of} onChange={(e) => e.target.value && setAsOf(e.target.value)} />
+            </label>
+            {b.as_of_fixed && (
+              <button type="button" className="btn" onClick={() => setAsOf(null)}>Today</button>
+            )}
+          </div>
+        </details>
       </TopBar>
 
       <div className="page brief">
         <main className="brief-main">
           {b.as_of_fixed && (
-            <div className="card row">
+            <div className="demo-date row">
               <Chip tone="amber">Demo date</Chip>
-              <span className="grow">Deadlines are counted from {b.as_of}, not today.</span>
+              <span className="grow">Counted from {b.as_of}, not today.</span>
               <button type="button" className="btn" onClick={() => setAsOf(null)}>Use today</button>
             </div>
           )}
@@ -262,45 +276,22 @@ export default function BriefPage({ id }: { id: number }) {
               <>
                 <span className="pill">Next deadline · {inDays(nd.days)}</span>
                 <b className="next-name">{nd.name}</b>
-                <span className="next-when">{when(nd, b)}</span>
-                <span className="grow" />
+                <div className="next-when">
+                  {nd.ae === nd.client ? (
+                    <div>{nd.ae}</div>
+                  ) : (
+                    <>
+                      <div><b>{nd.ae}</b> {b.zones.ae.label}</div>
+                      <div>{nd.client} {b.zones.client.label}</div>
+                    </>
+                  )}
+                </div>
                 <Src src={nd.src} />
               </>
             ) : (
               <span>No upcoming deadlines as of {b.as_of}</span>
             )}
           </div>
-
-          <div>
-            <h1>{b.buyer ? `${b.buyer.name}: ${b.buyer.buying}` : p.name}</h1>
-            {b.buyer && <Src src={b.buyer.src} />}
-            <div className="headline">
-              {b.headline.map((h, i) => (
-                <span className="hchip" key={i}>
-                  {h.label}: <b>{h.value}</b> <Src src={h.src} />
-                </span>
-              ))}
-            </div>
-          </div>
-
-          {b.learned.length > 0 && (
-            <div className="card stack-sm" aria-label="Learned from you">
-              <div className="card-title">Learned from you</div>
-              {b.learned.map((l) => (
-                <div className="row line" key={l.id}>
-                  <span className="grow">
-                    {l.what}
-                    {l.was && <span className="muted small"> (was {l.was})</span>}
-                    <div className="muted small">
-                      {l.carried ? `Carried over from ${l.from ?? 'another brief'}` : l.from ? `You told me on ${l.from}` : 'You told me'} · {l.at} · {l.scope}
-                      {l.wording && ' · applies when this package is read again'}
-                    </div>
-                  </span>
-                  <button type="button" className="btn" onClick={() => api.undoPref(l.id).then(reload)}>Undo</button>
-                </div>
-              ))}
-            </div>
-          )}
 
           <div role="tablist" aria-label="Brief sections" className="tabs">
             {TABS.map((t) => (
@@ -312,104 +303,132 @@ export default function BriefPage({ id }: { id: number }) {
 
           {tab === 'Brief' && (
             <div className="sections">
-              <section className="stack">
-                <h2 className="sec">
-                  <span className="num">1</span>Should we bid? <span className="muted small">Go / no-go with your manager</span>
-                </h2>
-                <div className="grid2">
-                  <div className="card">
-                    <div className="row">
-                      <span className="card-title grow">Fit score</span>
-                      <Chip tone="amber">Sample Orbit data</Chip>
-                    </div>
-                    <div className="big">
-                      {b.fit.met} of {b.fit.total}
-                    </div>
-                    <div className="muted">{b.fit.labels.join(', ')} requirements met</div>
-                    {b.fit.items.length ? (
-                      b.fit.items.map((k) => (
-                        <div className="line row nowrap" key={k.id}>
-                          <Chip tone={k.status === 'Met' ? 'green' : 'amber'}>{k.status}</Chip>
-                          <span className="grow fill clamp">
-                            <b>{k.id}</b> {k.text}
-                          </span>
-                          <Chip tone="red">{k.priority}</Chip>
-                          <Src src={k.src} />
-                        </div>
-                      ))
-                    ) : (
-                      <Empty>No pass-or-fail requirements found.</Empty>
-                    )}
-                    <div className="muted small">Pass or fail</div>
-                  </div>
+              <div className={`card gonogo ${fitTone}`}>
+                <Chip tone={fitTone}>{b.fit.assessed === 0 ? 'Not assessed' : b.fit.met === b.fit.total ? 'All met' : 'Check'}</Chip>
+                <span className="grow fill">
+                  <b>{b.fit.total === 0 ? 'No knock-outs found' : b.fit.assessed === 0 ? `${b.fit.total} knock-outs, no capability data` : `${b.fit.met} of ${b.fit.total} knock-outs met`}</b>
+                  {checks.length > 0 && <span> · check {checks.map((k) => k.id).join(', ')} before bidding</span>}
+                </span>
+                <Chip tone="amber">Sample Orbit data</Chip>
+              </div>
 
-                  <div className="card">
-                    <div className="card-title">How {buyer} scores</div>
-                    {b.scoring.length ? (
-                      b.scoring.map((s, i) => (
-                        <div className="score" key={i}>
-                          <div className="row nowrap">
-                            <span className="grow">{s.criterion}</span>
-                            <b>{s.weight_pct}%</b>
-                          </div>
-                          <div className="track">
-                            <div style={{ width: `${Math.min(100, s.weight_pct * 4)}%` }} />
-                          </div>
-                          <div className="muted small">
-                            {s.where_assessed} <Src src={s.src} />
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <Empty>No scoring weights found.</Empty>
-                    )}
+              <section className="stack-sm" aria-labelledby="watch-h">
+                <h2 id="watch-h" className="h-sm">Watch out for</h2>
+                {b.watch.length ? (
+                  b.watch.slice(0, 3).map((w, i) => (
+                    <div className="watch" key={i}>
+                      <span className={w.conflict ? 'dot red' : 'dot'} />
+                      <span className="fill">
+                        {w.conflict && <Chip tone="red">Conflict</Chip>} {w.text} <Src src={w.src} />
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <Empty>Nothing to watch out for.</Empty>
+                )}
+              </section>
+
+              {b.do_next && (
+                <div className="card do-next row">
+                  <span className="pill">Do this next · {inDays(b.do_next.days)}</span>
+                  <div className="grow fill">
+                    <b>{b.do_next.name}</b>
+                    <div className="muted small">
+                      {when(b.do_next, b)} <Src src={b.do_next.src} />
+                    </div>
                   </div>
+                  {b.contacts[0]?.email && (
+                    <a
+                      className="btn primary"
+                      href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${b.do_next.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}
+                    >
+                      Draft email
+                    </a>
+                  )}
+                  {done(b.do_next)}
                 </div>
+              )}
 
-                <div className="card">
-                  <div className="card-title">Watch-outs</div>
-                  {b.watch.length ? (
-                    b.watch.map((w, i) => (
-                      <div className="line watch" key={i}>
-                        <span className={w.conflict ? 'dot red' : 'dot'} />
-                        <span className="fill">
-                          {w.conflict && <Chip tone="red">Conflict</Chip>} {w.text} <Src src={w.src} />
+              <div className="buyer-line">
+                <h1>{b.buyer ? `${b.buyer.name}: ${b.buyer.buying}` : p.name}</h1>
+                {b.buyer && <Src src={b.buyer.src} />}
+                {b.headline[0] && (
+                  <div>
+                    {b.headline[0].label}: <b>{b.headline[0].value}</b> <Src src={b.headline[0].src} />
+                  </div>
+                )}
+              </div>
+
+              <div className="folds">
+                {b.learned.length > 0 && (
+                  <Fold title="Learned from you" count={b.learned.length}>
+                    {b.learned.map((l) => (
+                      <div className="row line" key={l.id}>
+                        <span className="grow">
+                          {l.what}
+                          {l.was && <span className="muted small"> (was {l.was})</span>}
+                          <div className="muted small">
+                            {l.carried ? `Carried over from ${l.from ?? 'another brief'}` : l.from ? `You told me on ${l.from}` : 'You told me'} · {l.at} · {l.scope}
+                            {l.wording && ' · applies when this package is read again'}
+                          </div>
                         </span>
+                        <button type="button" className="btn" onClick={() => api.undoPref(l.id).then(reload)}>Undo</button>
+                      </div>
+                    ))}
+                  </Fold>
+                )}
+
+                <Fold title="All watch-outs" count={b.watch.length}>
+                  {b.watch.map((w, i) => (
+                    <div className="line watch" key={i}>
+                      <span className={w.conflict ? 'dot red' : 'dot'} />
+                      <span className="fill">
+                        {w.conflict && <Chip tone="red">Conflict</Chip>} {w.text} <Src src={w.src} />
+                      </span>
+                    </div>
+                  ))}
+                </Fold>
+
+                <Fold title="Knock-outs" count={b.fit.total}>
+                  {b.fit.items.length ? (
+                    b.fit.items.map((k) => (
+                      <div className="line row nowrap" key={k.id}>
+                        <Chip tone={k.status === 'Met' ? 'green' : 'amber'}>{k.status}</Chip>
+                        <span className="grow fill">
+                          <b>{k.id}</b> {k.text}
+                        </span>
+                        <Chip tone="red">{k.priority}</Chip>
+                        <Src src={k.src} />
                       </div>
                     ))
                   ) : (
-                    <Empty>Nothing to watch out for.</Empty>
+                    <Empty>No pass-or-fail requirements found.</Empty>
                   )}
-                </div>
-              </section>
+                  <div className="muted small">{b.fit.labels.join(', ')}: pass or fail</div>
+                </Fold>
 
-              <section className="stack">
-                <h2 className="sec">
-                  <span className="num">2</span>Action items
-                </h2>
-                {b.do_next && (
-                  <div className="card do-next row">
-                    <span className="pill">Do this next · {inDays(b.do_next.days)}</span>
-                    <div className="grow fill">
-                      <b>{b.do_next.name}</b>
-                      <div className="muted small">
-                        {when(b.do_next, b)} <Src src={b.do_next.src} />
+                <Fold title={`How ${buyer} scores`} count={b.scoring.length}>
+                  {b.scoring.length ? (
+                    b.scoring.map((s, i) => (
+                      <div className="score" key={i}>
+                        <div className="row nowrap">
+                          <span className="grow">{s.criterion}</span>
+                          <b>{s.weight_pct}%</b>
+                        </div>
+                        <div className="track">
+                          <div style={{ width: `${Math.min(100, s.weight_pct * 4)}%` }} />
+                        </div>
+                        <div className="muted small">
+                          {s.where_assessed} <Src src={s.src} />
+                        </div>
                       </div>
-                    </div>
-                    {b.contacts[0]?.email && (
-                      <a
-                        className="btn primary"
-                        href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${b.do_next.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}
-                      >
-                        Draft email
-                      </a>
-                    )}
-                    {done(b.do_next)}
-                  </div>
-                )}
+                    ))
+                  ) : (
+                    <Empty>No scoring weights found.</Empty>
+                  )}
+                </Fold>
 
-                <div className="card">
-                  <div className="card-title">Deadlines, earliest first</div>
+                <Fold title="All deadlines" count={b.deadlines.length}>
                   {b.deadlines.length ? (
                     <div className="scroll">
                       <table className="dl">
@@ -458,13 +477,10 @@ export default function BriefPage({ id }: { id: number }) {
                       {b.passed.length} passed: {b.passed.map((d) => `${d.name} (${d.ae})`).join(', ')}
                     </p>
                   )}
-                </div>
+                </Fold>
 
-                <div className="card">
-                  <div className="row">
-                    <span className="card-title grow">Questions for our team</span>
-                    <Chip tone="violet">Routed by your contact map</Chip>
-                  </div>
+                <Fold title="Questions for our team" count={b.questions.length}>
+                  <Chip tone="violet">Routed by your contact map</Chip>
                   {b.questions.length ? (
                     b.questions.map((q) => (
                       <div className="line stack-sm" key={q.key}>
@@ -499,16 +515,15 @@ export default function BriefPage({ id }: { id: number }) {
                   ) : (
                     <Empty>No open questions for the team.</Empty>
                   )}
-                </div>
+                </Fold>
 
-                <div className="card">
-                  <div className="card-title">Who we may contact at {buyer}</div>
+                <Fold title={`Who we may contact at ${buyer}`} count={b.contacts.length}>
                   {b.contacts.length ? (
                     b.contacts.map((c, i) => (
                       <div className="line" key={i}>
                         <b>{c.name}</b> · {c.role}
                         <div className="row">
-                          {c.email && <a href={`mailto:${c.email}`}>{c.email}</a>}
+                          {c.email && <a className="tap" href={`mailto:${c.email}`}>{c.email}</a>}
                           <Src src={c.src} />
                         </div>
                       </div>
@@ -521,15 +536,22 @@ export default function BriefPage({ id }: { id: number }) {
                       {b.contact_rule.text} <Src src={b.contact_rule.src} />
                     </div>
                   )}
-                </div>
-              </section>
+                </Fold>
 
-              <section className="stack">
-                <h2 className="sec">
-                  <span className="num">3</span>Deal plan
-                </h2>
-                {b.deal_order.map((k: string) => blocks[k])}
-              </section>
+                <Fold title="Deal plan" count={b.deal_order.length}>
+                  {b.deal_order.map((k: string) => blocks[k])}
+                </Fold>
+
+                {b.headline.length > 1 && (
+                  <Fold title="Goals and volumes" count={b.headline.length - 1}>
+                    {b.headline.slice(1).map((h, i) => (
+                      <div className="line" key={i}>
+                        {h.label}: <b>{h.value}</b> <Src src={h.src} />
+                      </div>
+                    ))}
+                  </Fold>
+                )}
+              </div>
             </div>
           )}
 
