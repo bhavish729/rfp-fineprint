@@ -1,0 +1,9 @@
+node_modules
+dist
+data
+.env
+seed
+.wrangler
+.demo-password
+.copilotkit
+fixtures/Acme_Co_RFP.zip

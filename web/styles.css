@@ -1,0 +1,46 @@
+/* Shared look, taken from the design canvas. Page-specific rules live in each page's own .css file. */
+:root {
+  --bg: #fafafa; --card: #fff; --line: #e4e4e7; --line-soft: #f4f4f5;
+  --ink: #09090b; --ink-2: #52525b; --ink-3: #71717a; --blue: #2563eb; --blue-dark: #1d4ed8; --amber: #f59e0b;
+}
+* { box-sizing: border-box; }
+/* system font: nothing is fetched from the network (the canvas used Inter from Google Fonts) */
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+a { color: var(--blue); } a:hover { color: var(--blue-dark); }
+button, input { font: inherit; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
+h2 { margin: 0; font-size: 18px; }
+
+.topbar { background: var(--card); border-bottom: 1px solid var(--line); padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.brand::before { content: ''; width: 24px; height: 24px; border-radius: 6px; background: var(--blue); }
+.page { max-width: 1440px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.grow { flex: 1; } .muted { color: var(--ink-3); } .small { font-size: 12px; } .stack { display: flex; flex-direction: column; gap: 12px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.card-title { font-weight: 600; }
+.line { border-top: 1px solid var(--line-soft); padding: 8px 0; }
+
+.btn { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: 13px; font-weight: 500; min-height: 36px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.btn:hover { background: var(--line-soft); color: var(--ink); }
+.btn.primary { background: var(--blue); color: #fff; border-color: var(--blue); } .btn.primary:hover { background: var(--blue-dark); color: #fff; }
+.btn.dark { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* chips: colour means one thing each. amber = soon / check, green = met / ready, red = knock-out / danger,
+   violet = came from Daniel's preferences, blue = Deal Desk / in progress, grey = neutral / later */
+.chip { border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 500; white-space: nowrap; display: inline-block; }
+.chip.grey { background: #f4f4f5; color: #3f3f46; } .chip.amber { background: #fef3c7; color: #92400e; }
+.chip.green { background: #d1fae5; color: #065f46; } .chip.red { background: #ffe4e6; color: #9f1239; }
+.chip.violet { background: #ede9fe; color: #5b21b6; } .chip.blue { background: #dbeafe; color: #1e40af; }
+
+.avatar { flex: none; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; background: #dbeafe; color: #1e40af; }
+
+/* a source: the location is always visible, the exact quote opens on tap (works on a phone, no hover needed) */
+.src { display: inline; color: var(--ink-3); font-size: 12px; }
+.src summary { display: inline; cursor: pointer; list-style: none; text-decoration: underline dotted; text-underline-offset: 3px; }
+.src summary::-webkit-details-marker { display: none; }
+.src blockquote { margin: 6px 0 2px; padding: 6px 10px; border-left: 3px solid var(--line); background: var(--bg); color: var(--ink-2); font-size: 12px; border-radius: 0 6px 6px 0; }
+.src .bad { color: #9f1239; font-weight: 600; }

@@ -1,0 +1,9 @@
+# Allow-list: nothing reaches the image unless named here. In particular .env and the live data/ stay out.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!server
+!dist
+!seed
+server/*.test.ts

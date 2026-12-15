@@ -1,0 +1,39 @@
+{
+  "name": "rfp-brief",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=.env server/index.ts & vite",
+    "server": "node --env-file-if-exists=.env server/index.ts",
+    "build": "vite build",
+    "test": "node --test server/*.test.ts",
+    "check": "node --env-file-if-exists=.env server/check.ts",
+    "seed": "node server/seed.ts",
+    "deploy": "vite build && node server/seed.ts && wrangler deploy --containers-rollout immediate && sleep 300 && wrangler deploy --containers-rollout none --var BUILD:$(date +%s) && wrangler pages deploy --cwd pages --branch main --commit-dirty=true"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@copilotkit/react-core": "1.92.1",
+    "@copilotkit/react-ui": "1.92.1",
+    "@copilotkit/runtime": "1.92.1",
+    "@hono/node-server": "^1.19.19",
+    "exceljs": "^4.4.0",
+    "fast-xml-parser": "^5.12.1",
+    "fflate": "^0.8.4",
+    "hono": "^4.13.26",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "unpdf": "^3.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/containers": "^0.3.7",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1"
+  }
+}

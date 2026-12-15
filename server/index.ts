@@ -1,0 +1,201 @@
+import './env.ts'
+import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import { basicAuth } from 'hono/basic-auth'
+import { HTTPException } from 'hono/http-exception'
+import { serve } from '@hono/node-server'
+import { serveStatic } from '@hono/node-server/serve-static'
+import { CopilotRuntime, BuiltInAgent } from '@copilotkit/runtime/v2'
+import { createCopilotEndpoint } from '@copilotkit/runtime/v2/hono'
+import { z } from 'zod'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { extname } from 'node:path'
+import { all, get, run, DATA_DIR, DEAL_BLOCKS } from './db.ts'
+import { expandUploads, tabular, ACCEPTED, type Upload } from './parse.ts'
+import { runPipeline, proposalRow } from './pipeline.ts'
+import { buildBrief } from './brief.ts'
+import { MODEL } from './extract.ts'
+
+const app = new Hono()
+const id = (s: string) => {
+  const n = Number(s)
+  if (!Number.isInteger(n) || !proposalRow(n)) throw new NotFound()
+  return n
+}
+class NotFound extends Error {}
+app.onError((e, c) => {
+  if (e instanceof HTTPException) return e.getResponse() // e.g. the 401 that makes the browser ask for the password
+  if (e instanceof NotFound) return c.json({ error: 'Not found' }, 404)
+  if (e instanceof z.ZodError) return c.json({ error: 'That request was not in the expected shape.' }, 400)
+  console.error(e)
+  return c.json({ error: e.message }, 500)
+})
+
+// Beyond this machine there are two deliberate choices: a shared password (APP_PASSWORD, user name "demo"),
+// or OPEN_ACCESS=1 for no gate at all. Open means anyone with the address can read the briefs, upload,
+// and spend the Claude key through the chat, so it is never the default.
+const HOST = process.env.HOST ?? '127.0.0.1'
+const PASSWORD = process.env.APP_PASSWORD
+if (!PASSWORD && process.env.OPEN_ACCESS !== '1' && !['127.0.0.1', 'localhost', '::1'].includes(HOST))
+  throw new Error('Refusing to listen beyond this machine: set APP_PASSWORD, or OPEN_ACCESS=1 to run with no gate.')
+if (PASSWORD) app.use('*', basicAuth({ username: 'demo', password: PASSWORD, realm: 'RFP brief' }))
+
+// ---------- uploads ----------
+async function addFiles(pid: number, form: FormData) {
+  const uploads: Upload[] = []
+  for (const f of form.getAll('files'))
+    if (f instanceof File) uploads.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })
+  const { files, skipped } = expandUploads(uploads)
+  const dir = `${DATA_DIR}/uploads/${pid}`
+  mkdirSync(dir, { recursive: true })
+  for (const f of files) {
+    // the same file name again replaces the earlier copy (a corrected sheet, a re-sent addendum)
+    const old = get<{ id: number; path: string }>('SELECT id, path FROM files WHERE proposal_id = ? AND name = ?', pid, f.name)
+    if (old) {
+      rmSync(old.path, { force: true })
+      run('DELETE FROM files WHERE id = ?', old.id)
+    }
+    const fid = Number(run('INSERT INTO files (proposal_id, name, path) VALUES (?, ?, ?)', pid, f.name, '').lastInsertRowid)
+    const path = `${dir}/${fid}${extname(f.name).toLowerCase()}` // the disk name is ours, never the uploader's
+    writeFileSync(path, f.bytes)
+    run('UPDATE files SET path = ? WHERE id = ?', path, fid)
+  }
+  run('UPDATE proposals SET skipped = ? WHERE id = ?', JSON.stringify(skipped), pid)
+  return files.length
+}
+
+const upload = bodyLimit({ maxSize: 100 * 1024 * 1024, onError: (c) => c.json({ error: 'Upload is over 100 MB.' }, 413) })
+
+app.post('/api/proposals', upload, async (c) => {
+  const form = await c.req.formData()
+  const pid = Number(run('INSERT INTO proposals (name) VALUES (?)', 'New proposal').lastInsertRowid)
+  if (!(await addFiles(pid, form))) {
+    run('DELETE FROM proposals WHERE id = ?', pid)
+    return c.json({ error: `No readable files. Upload ${ACCEPTED}.` }, 400)
+  }
+  void runPipeline(pid)
+  return c.json({ id: pid })
+})
+
+// An addendum can arrive any time: add it and the whole brief is rebuilt.
+app.post('/api/proposals/:id/files', upload, async (c) => {
+  const pid = id(c.req.param('id'))
+  if (!(await addFiles(pid, await c.req.formData()))) return c.json({ error: 'No readable files in that upload.' }, 400)
+  void runPipeline(pid)
+  return c.json({ id: pid })
+})
+
+app.post('/api/proposals/:id/run', (c) => {
+  const pid = id(c.req.param('id'))
+  void runPipeline(pid)
+  return c.json({ id: pid })
+})
+
+// ---------- reading ----------
+const summary = (p: NonNullable<ReturnType<typeof proposalRow>>) => {
+  const files = get<{ n: number }>('SELECT COUNT(*) n FROM files WHERE proposal_id = ?', p.id)!.n
+  const brief = p.status === 'ready' ? buildBrief(p.id) : null
+  const rfp = brief?.buyer ? [brief.buyer.buying, brief.buyer.rfp_reference].filter(Boolean).join(' · ') : ''
+  return { id: p.id, name: p.name, rfp, status: p.status, error: p.error, steps: JSON.parse(p.steps), skipped: JSON.parse(p.skipped), files, next: brief?.next_deadline ?? null }
+}
+
+app.get('/api/proposals', (c) => c.json(all<{ id: number }>('SELECT id FROM proposals ORDER BY id DESC').map((r) => summary(proposalRow(r.id)!))))
+
+app.get('/api/proposals/:id', (c) => {
+  const pid = id(c.req.param('id'))
+  const p = proposalRow(pid)!
+  return c.json({ ...summary(p), brief: p.status === 'ready' ? buildBrief(pid) : null })
+})
+
+/** The package as the chat sees it: every chunk with the location a person would cite. */
+app.get('/api/proposals/:id/package', (c) => {
+  const pid = id(c.req.param('id'))
+  const rows = all<{ loc: string; text: string; label: string; kind: string }>(
+    'SELECT c.loc, c.text, f.label, f.kind FROM chunks c JOIN files f ON f.id = c.file_id WHERE c.proposal_id = ? ORDER BY c.id', pid)
+  return c.text(rows.map((r) => `[${tabular(r.kind) ? `${r.label} · ${r.loc}` : `${r.label} ${r.loc}`}]\n${r.text}`).join('\n\n'))
+})
+
+app.delete('/api/proposals/:id', (c) => {
+  const pid = id(c.req.param('id'))
+  for (const t of ['files', 'chunks', 'facts', 'tasks', 'preferences']) run(`DELETE FROM ${t} WHERE proposal_id = ?`, pid)
+  run('DELETE FROM proposals WHERE id = ?', pid)
+  rmSync(`${DATA_DIR}/uploads/${pid}`, { recursive: true, force: true })
+  return c.json({ ok: true })
+})
+
+app.put('/api/proposals/:id/tasks', async (c) => {
+  const pid = id(c.req.param('id'))
+  const t = z.object({ key: z.string().min(1).max(300), done: z.boolean() }).parse(await c.req.json())
+  run('INSERT INTO tasks (proposal_id, key, done) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET done = excluded.done', pid, t.key, +t.done)
+  return c.json({ ok: true })
+})
+
+// ---------- preferences: the learning loop ----------
+const tz = z.string().refine((v) => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: v })
+    return true
+  } catch {
+    return false
+  }
+}, 'unknown time zone')
+// Only these keys can be learned. Facts and the buyer's priority labels are not among them, so chat can never change them.
+const Pref = z.discriminatedUnion('key', [
+  z.object({ key: z.literal('tz_ae'), value: tz }),
+  z.object({ key: z.literal('tz_client'), value: tz }),
+  z.object({ key: z.literal('contact_map'), value: z.record(z.string().min(1).max(40), z.string().min(1).max(60)) }),
+  z.object({ key: z.literal('deal_order'), value: z.array(z.enum(DEAL_BLOCKS)).length(3).refine((a) => new Set(a).size === 3) }),
+  z.object({ key: z.literal('wording'), value: z.string().min(3).max(200) }),
+  z.object({ key: z.literal('as_of'), value: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable() }),
+])
+
+app.get('/api/preferences', (c) => {
+  const pid = Number(c.req.query('proposal')) || null
+  const rows = all<{ id: number; proposal_id: number | null; key: string; value: string }>(
+    'SELECT id, proposal_id, key, value FROM preferences WHERE proposal_id IS NULL OR proposal_id = ? ORDER BY id', pid)
+  return c.json(rows.map((r) => ({ ...r, value: JSON.parse(r.value) })))
+})
+
+app.post('/api/preferences', async (c) => {
+  const body = await c.req.json()
+  const pref = Pref.parse(body)
+  const pid = z.number().int().nullable().parse(body.proposal_id ?? null)
+  if (pid !== null) id(String(pid))
+  const r = run('INSERT INTO preferences (proposal_id, key, value) VALUES (?, ?, ?)', pid, pref.key, JSON.stringify(pref.value))
+  return c.json({ id: Number(r.lastInsertRowid) })
+})
+
+app.delete('/api/preferences/:id', (c) => {
+  run('DELETE FROM preferences WHERE id = ?', Number(c.req.param('id')))
+  return c.json({ ok: true })
+})
+
+app.get('/api/health', (c) => c.json({ model: MODEL, key: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) }))
+
+// ---------- chat ----------
+const agent = new BuiltInAgent({
+  model: `anthropic/${MODEL}`,
+  maxSteps: 6,
+  prompt: `You are the chat beside an RFP brief. The reader is an Account Executive leading the bid; he reads on his phone, so answer in one or two short sentences.
+
+The brief and the full package text are in your context. Answer only from them and name the location of each fact as the context writes it (for example "RFP §5.1" or "App B · 4. Technology and Security · row 5"). If the context does not hold the answer, say so plainly.
+
+The buyer's priority labels (such as Mandatory, High, Medium) are fixed. Quote them exactly as the sheet has them and never relabel a requirement, even if asked.
+
+When facts are the answer, call show_cards so he sees them as cards with their sources.
+When he asks to change how the brief is arranged, who a topic is routed to, how things are worded, or which time zones are shown, call suggest_change. You cannot change the brief yourself: he approves each change in the card, so never say a change is done until the tool result says he approved it.
+When he asks for an email or message, call draft_message.`,
+})
+const copilot = createCopilotEndpoint({ runtime: new CopilotRuntime({ agents: { default: agent }, identifyUser: () => ({ id: 'daniel', name: 'Daniel Ortiz' }) }), basePath: '/api/copilotkit' })
+app.route('/', copilot)
+
+// built front end, when present (pnpm build); in dev Vite serves it and proxies /api here
+if (existsSync('dist')) {
+  app.use('/*', serveStatic({ root: './dist' }))
+  app.get('*', serveStatic({ path: './dist/index.html' }))
+}
+
+const port = Number(process.env.PORT ?? 8787)
+// a run cut off by a restart would spin forever: say so, and let the user press "Run again"
+run("UPDATE proposals SET status = 'error', error = 'The server restarted while this was being read. Press Run again.' WHERE status = 'processing'")
+serve({ fetch: app.fetch, port, hostname: HOST }, () => console.log(`RFP brief server on http://${HOST}:${port} · model ${MODEL}${PASSWORD ? ' · password on' : HOST === '127.0.0.1' ? '' : ' · OPEN, no password'}`))

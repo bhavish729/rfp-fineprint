@@ -1,0 +1,299 @@
+// The chat beside the brief: answers from the package with sources, and suggests layout changes he must approve.
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { z } from 'zod'
+import {
+  CopilotKitProvider,
+  CopilotChat,
+  useAgentContext,
+  useFrontendTool,
+  useHumanInTheLoop,
+  useConfigureSuggestions,
+  ToolCallStatus,
+} from '@copilotkit/react-core/v2'
+import '@copilotkit/react-core/v2/styles.css'
+import './chat.css'
+import { api, type Brief, type PrefRow } from './api.ts'
+import { Chip } from './ui.tsx'
+
+const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal Desk terms', team: 'Team' }
+
+type Shared = { proposalId: number; prefs: PrefRow[]; refresh: () => void; reload: () => void }
+const Ctx = createContext<Shared>(null!)
+
+export default function Chat(props: { proposalId: number; brief: Brief; reload: () => void }) {
+  return (
+    <CopilotKitProvider runtimeUrl="/api/copilotkit" enableInspector={false}>
+      <Inner {...props} />
+    </CopilotKitProvider>
+  )
+}
+
+function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief; reload: () => void }) {
+  const [prefs, setPrefs] = useState<PrefRow[]>([])
+  const [pkg, setPkg] = useState('')
+  const refresh = useCallback(() => void api.prefs(proposalId).then(setPrefs).catch(() => {}), [proposalId])
+  useEffect(() => {
+    refresh()
+    api.packageText(proposalId).then(setPkg).catch(() => {})
+  }, [proposalId, refresh])
+
+  useAgentContext({ description: 'The current brief, with the source location of every fact', value: brief as any })
+  useAgentContext({ description: 'The full RFP package text; each chunk is headed by its source location in [brackets]', value: pkg })
+  useAgentContext({ description: 'Preferences saved so far (proposal_id null = every brief)', value: prefs as any })
+
+  useConfigureSuggestions({
+    available: 'before-first-message',
+    suggestions: ['What could knock us out?', 'What changed in the addendum?', 'Put Deal Desk terms above buying groups'].map((m) => ({ title: m, message: m })),
+  })
+
+  useFrontendTool({
+    name: 'show_cards',
+    description: 'Show facts from the brief or package as cards, each with its source location.',
+    parameters: z.object({
+      cards: z.array(
+        z.object({
+          title: z.string().describe('Short headline of the fact'),
+          detail: z.string().describe('One or two sentences'),
+          source: z.string().describe('Source location exactly as the context writes it, e.g. "RFP §5.1"'),
+          badge: z.string().optional().describe("Optional short label, e.g. the buyer's priority label exactly as written"),
+        }),
+      ),
+    }),
+    handler: async () => 'shown',
+    render: Cards,
+  })
+
+  useFrontendTool({
+    name: 'draft_message',
+    description: 'Draft an email for him to send himself. It is never sent by this tool.',
+    parameters: z.object({ to: z.string().describe('Recipient name or email'), subject: z.string(), body: z.string() }),
+    handler: async () => 'draft shown; he sends it himself',
+    render: Draft,
+  })
+
+  useHumanInTheLoop({
+    name: 'suggest_change',
+    description:
+      "Suggest one change to how the brief is arranged, who a topic is routed to, how it is worded, or which time zone is shown. He approves or declines it in a card. Never use it to change facts, dates, requirements or the buyer's priority labels (Mandatory, High, Medium...): those are locked.",
+    parameters: z.object({
+      kind: z.enum(['deal_order', 'contact', 'wording', 'timezone']).describe('deal_order: order of the deal-plan blocks; contact: who to tag for a topic; wording: a phrasing rule; timezone: a shown time zone'),
+      summary: z.string().describe('One sentence saying what changes, for him to approve'),
+      deal_order: z
+        .array(z.enum(['groups', 'terms', 'team']))
+        .optional()
+        .describe('kind=deal_order only: all three blocks in the new order. groups = buying groups, terms = Deal Desk / legal terms, team = our team tasks'),
+      topic: z.string().optional().describe('kind=contact only: the topic, e.g. "Security"'),
+      person: z.string().optional().describe('kind=contact only: the person to tag for that topic'),
+      rule: z.string().optional().describe('kind=wording only: the wording rule, 3-200 characters, e.g. "Say vendor, not supplier"'),
+      who: z.enum(['ae', 'client']).optional().describe("kind=timezone only: ae = his own time zone, client = the buyer's"),
+      tz: z.string().optional().describe('kind=timezone only: IANA time zone name, e.g. "America/Chicago"'),
+    }),
+    render: Suggestion,
+  })
+
+  return (
+    <Ctx.Provider value={{ proposalId, prefs, refresh, reload }}>
+      <div className="stack">
+        <section className="card chat-card">
+          <div className="row chat-head">
+            <span className="card-title grow">Ask your brief</span>
+            <span className="muted small">Changes need your OK</span>
+          </div>
+          <div className="chat-box">
+            <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask, or tell the brief what to change…' }} />
+          </div>
+        </section>
+        <Prefs brief={brief} />
+      </div>
+    </Ctx.Provider>
+  )
+}
+
+// ---------- tool cards ----------
+type Card = { title: string; detail: string; source: string; badge?: string }
+function Cards({ args }: { args: Partial<{ cards: Card[] }> }) {
+  return (
+    <div className="stack tool-cards">
+      {(args.cards ?? []).map((c, i) => (
+        <div className="tool-card" key={i}>
+          {c?.badge && <Chip>{c.badge}</Chip>}
+          <div className="card-title">{c?.title}</div>
+          <div>{c?.detail}</div>
+          <div className="muted small">{c?.source}</div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function Draft({ args }: { args: Partial<{ to: string; subject: string; body: string }> }) {
+  const [copied, setCopied] = useState(false)
+  const { to = '', subject = '', body = '' } = args
+  const mailto = `mailto:${encodeURIComponent(to.includes('@') ? to : '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  return (
+    <div className="tool-card stack">
+      <div className="muted small">Draft, not sent · To: {to}</div>
+      <div className="card-title">{subject}</div>
+      <div className="draft-body">{body}</div>
+      <div className="row">
+        <a className="btn" href={mailto}>Open in email</a>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`).then(() => setCopied(true))}
+        >
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// ---------- suggestions ----------
+type Change = {
+  kind: 'deal_order' | 'contact' | 'wording' | 'timezone'
+  summary: string
+  deal_order?: string[]
+  topic?: string
+  person?: string
+  rule?: string
+  who?: 'ae' | 'client'
+  tz?: string
+}
+function toPref(c: Partial<Change>) {
+  if (c.kind === 'deal_order') return { key: 'deal_order' as const, value: c.deal_order }
+  if (c.kind === 'contact') return { key: 'contact_map' as const, value: { [c.topic ?? '']: c.person } }
+  if (c.kind === 'wording') return { key: 'wording' as const, value: c.rule }
+  return { key: c.who === 'ae' ? ('tz_ae' as const) : ('tz_client' as const), value: c.tz }
+}
+function plain(c: Partial<Change>) {
+  if (c.kind === 'deal_order') return `Deal plan order: ${(c.deal_order ?? []).map((b) => BLOCK[b] ?? b).join(' → ')}`
+  if (c.kind === 'contact') return `Tag ${c.person ?? '…'} for ${c.topic ?? '…'}`
+  if (c.kind === 'wording') return `Wording rule: ${c.rule ?? '…'}`
+  if (c.kind === 'timezone') return `${c.who === 'ae' ? 'Your' : "Client's"} time zone: ${c.tz ?? '…'}`
+  return ''
+}
+// The tool result arrives as a string; it may be JSON, or JSON of a JSON string.
+function parse(r: unknown): { approved?: boolean; preference_id?: number; error?: string } {
+  let v = r
+  for (let i = 0; i < 2 && typeof v === 'string'; i++) {
+    try {
+      v = JSON.parse(v)
+    } catch {
+      break
+    }
+  }
+  return v && typeof v === 'object' ? (v as any) : {}
+}
+
+type SuggestionProps =
+  | { args: Partial<Change>; status: ToolCallStatus.InProgress; respond: undefined; result: undefined }
+  | { args: Change; status: ToolCallStatus.Executing; respond: (r: unknown) => Promise<void>; result: undefined }
+  | { args: Change; status: ToolCallStatus.Complete; respond: undefined; result: string }
+
+function Suggestion(p: SuggestionProps) {
+  const { proposalId, prefs, refresh, reload } = useContext(Ctx)
+  const [remember, setRemember] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const done = p.status === ToolCallStatus.Complete ? parse(p.result) : null
+  const saved = done?.preference_id != null && prefs.some((r) => r.id === done.preference_id)
+
+  async function approve() {
+    if (p.status !== ToolCallStatus.Executing) return
+    setBusy(true)
+    try {
+      const { id } = await api.savePref({ proposal_id: remember ? null : proposalId, ...toPref(p.args) })
+      reload()
+      refresh()
+      await p.respond({ approved: true, remembered: remember, preference_id: id })
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(msg)
+      await p.respond({ approved: false, error: msg })
+    }
+    setBusy(false)
+  }
+  async function undo() {
+    await api.undoPref(done!.preference_id!)
+    reload()
+    refresh()
+  }
+
+  return (
+    <div className="suggest stack">
+      <div className="card-title">Suggested change to the brief</div>
+      <div>{p.args.summary}</div>
+      <div className="suggest-change">{plain(p.args)}</div>
+      {p.args.kind === 'wording' && <div className="muted small">Applies the next time a package is processed.</div>}
+      {(error || done?.error) && <div className="suggest-error">{error || done?.error}</div>}
+      {p.status === ToolCallStatus.Executing && (
+        <>
+          <label className="row check">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+            Remember for every brief
+          </label>
+          <div className="row">
+            <button type="button" className="btn primary" disabled={busy} onClick={approve}>Approve</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => p.respond({ approved: false })}>Not now</button>
+          </div>
+        </>
+      )}
+      {done && (
+        <div className="row">
+          {done.approved ? <Chip tone="green">Approved</Chip> : <Chip>Not applied</Chip>}
+          {done.approved && (saved ? <button type="button" className="btn" onClick={undo}>Undo</button> : <span className="muted small">Undone</span>)}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ---------- saved preferences ----------
+function describe(r: PrefRow) {
+  const v = r.value as any
+  if (r.key === 'deal_order') return `Deal plan order: ${(v as string[]).map((b) => BLOCK[b] ?? b).join(' → ')}`
+  if (r.key === 'wording') return `Wording: ${v}`
+  if (r.key === 'tz_ae') return `Your time zone: ${v}`
+  if (r.key === 'tz_client') return `Client's time zone: ${v}`
+  return Object.entries(v as Record<string, string>).map(([t, p]) => `${t} → ${p}`).join(', ')
+}
+
+function Prefs({ brief }: { brief: Brief }) {
+  const { prefs, refresh, reload } = useContext(Ctx)
+  const rows = prefs.filter((r) => r.key !== 'as_of')
+  const groups = [
+    { title: 'Who to tag', rows: rows.filter((r) => r.key === 'contact_map') },
+    { title: 'Order, wording and time zones', rows: rows.filter((r) => r.key !== 'contact_map') },
+  ].filter((g) => g.rows.length)
+  const undo = (id: number) => api.undoPref(id).then(() => (reload(), refresh()))
+  return (
+    <section className="card stack">
+      <div className="card-title">Your preferences</div>
+      {/* what this brief is using right now, defaults included, so the panel is never blank */}
+      <div>
+        <div className="muted small">In use on this brief</div>
+        <div className="line">Who to tag: {Object.entries(brief.prefs.contact_map).map(([t, p]) => `${t} → ${p}`).join(' · ')}</div>
+        <div className="line">Times: yours in {brief.zones.ae.label}, the client's in {brief.zones.client.label}</div>
+      </div>
+      <div className="muted small">Saved by you</div>
+      {groups.length ? (
+        groups.map((g) => (
+          <div key={g.title}>
+            <div className="muted small">{g.title}</div>
+            {g.rows.map((r) => (
+              <div className="row line" key={r.id}>
+                <span className="grow">{describe(r)}</span>
+                <span className="muted small">{r.proposal_id == null ? 'every brief' : 'this brief only'}</span>
+                <button type="button" className="btn" onClick={() => undo(r.id)}>Undo</button>
+              </div>
+            ))}
+          </div>
+        ))
+      ) : (
+        <div className="muted">Nothing saved yet. Ask the chat to change something, then approve it.</div>
+      )}
+      <div className="muted small">Locked: the buyer's priority labels are always shown exactly as written.</div>
+    </section>
+  )
+}
