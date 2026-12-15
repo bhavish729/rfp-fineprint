@@ -13,6 +13,7 @@ import {
 } from '@copilotkit/react-core/v2'
 import '@copilotkit/react-core/v2/styles.css' // its colours and radius come from our tokens: see [data-copilotkit] in tailwind.css
 import { api, type Brief, type PrefRow, type Source } from './api.ts'
+import { BLOCK, PREFS_CHANGED } from './Profile.tsx'
 import { Chip, Src } from './ui.tsx'
 import { useMe } from './user.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -20,7 +21,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 
-const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal Desk terms', team: 'Team' }
 
 /** Every part of the brief the chat can point at; the ids are the `sec-…` ids in Brief.tsx. */
 export const SECTIONS = {
@@ -64,6 +64,10 @@ function Inner({ proposalId, brief, reload, focus }: { proposalId: number; brief
   const [prefs, setPrefs] = useState<PrefRow[]>([])
   const [pkg, setPkg] = useState('')
   const refresh = useCallback(() => void api.prefs(proposalId).then(setPrefs).catch(() => {}), [proposalId])
+  useEffect(() => {
+    addEventListener(PREFS_CHANGED, refresh) // an Undo in the profile sheet
+    return () => removeEventListener(PREFS_CHANGED, refresh)
+  }, [refresh])
   useEffect(() => {
     refresh()
     api.packageText(proposalId).then(setPkg).catch(() => {})
@@ -176,7 +180,6 @@ function Inner({ proposalId, brief, reload, focus }: { proposalId: number; brief
             <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask, or tell the brief what to change…' }} />
           </div>
         </Card>
-        <Prefs brief={brief} />
       </div>
     </Ctx.Provider>
   )
@@ -343,59 +346,6 @@ function Suggestion(p: SuggestionProps) {
           {done.approved && (saved ? <Button variant="outline" size="sm" onClick={undo}>Undo</Button> : <span className="text-xs text-muted-foreground">Undone</span>)}
         </div>
       )}
-    </Card>
-  )
-}
-
-// ---------- saved preferences ----------
-function describe(r: PrefRow) {
-  const v = r.value as any
-  if (r.key === 'deal_order') return `Deal plan order: ${(v as string[]).map((b) => BLOCK[b] ?? b).join(' → ')}`
-  if (r.key === 'wording') return `Wording: ${v}`
-  if (r.key === 'tz_ae') return `Your time zone: ${v}`
-  if (r.key === 'tz_client') return `Client's time zone: ${v}`
-  return Object.entries(v as Record<string, string>).map(([t, p]) => `${t} → ${p}`).join(', ')
-}
-
-function Prefs({ brief }: { brief: Brief }) {
-  const { prefs, refresh, reload } = useContext(Ctx)
-  const rows = prefs.filter((r) => r.key !== 'as_of')
-  const groups = [
-    { title: 'Who to tag', rows: rows.filter((r) => r.key === 'contact_map') },
-    { title: 'Order, wording and time zones', rows: rows.filter((r) => r.key !== 'contact_map') },
-  ].filter((g) => g.rows.length)
-  const undo = (id: number) => api.undoPref(id).then(() => (reload(), refresh()))
-  return (
-    <Card className="gap-3 py-4">
-      <CardHeader className="px-4">
-        <CardTitle>Your preferences</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3 px-4">
-        {/* what this brief is using right now, defaults included, so the panel is never blank */}
-        <div>
-          <div className="text-xs text-muted-foreground">In use on this brief</div>
-          <div className="border-t py-2">Who to tag: {Object.entries(brief.prefs.contact_map).map(([t, p]) => `${t} → ${p}`).join(' · ')}</div>
-          <div className="border-t py-2">Times: yours in {brief.zones.ae.label}, the client's in {brief.zones.client.label}{brief.zones.client.from_rfp && ' (from the RFP)'}</div>
-        </div>
-        <div className="text-xs text-muted-foreground">Saved by you</div>
-        {groups.length ? (
-          groups.map((g) => (
-            <div key={g.title}>
-              <div className="text-xs text-muted-foreground">{g.title}</div>
-              {g.rows.map((r) => (
-                <div className="flex flex-wrap items-center gap-2 border-t py-1" key={r.id}>
-                  <span className="flex-1">{describe(r)}</span>
-                  <span className="text-xs text-muted-foreground">{r.proposal_id == null ? 'every brief' : 'this brief only'}</span>
-                  <Button variant="outline" size="sm" onClick={() => undo(r.id)}>Undo</Button>
-                </div>
-              ))}
-            </div>
-          ))
-        ) : (
-          <div className="text-muted-foreground">Nothing saved yet. Ask the chat to change something, then approve it.</div>
-        )}
-        <div className="text-xs text-muted-foreground">Locked: the buyer's priority labels are always shown exactly as written.</div>
-      </CardContent>
     </Card>
   )
 }

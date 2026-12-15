@@ -1,6 +1,7 @@
 // The brief Daniel reads between calls: deadlines first, then go/no-go, actions and the deal plan. Every fact carries its source.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
+import { PREFS_CHANGED } from './Profile.tsx'
 import { Avatar, Chip, Src, TopBar } from './ui.tsx'
 import Chat, { SECTIONS, type Focus, type Section } from './Chat.tsx'
 import { Badge } from '@/components/ui/badge'
@@ -92,6 +93,10 @@ export default function BriefPage({ id }: { id: number }) {
     [id],
   )
   useEffect(() => void reload(), [reload])
+  useEffect(() => {
+    addEventListener(PREFS_CHANGED, reload) // an Undo in the profile sheet
+    return () => removeEventListener(PREFS_CHANGED, reload)
+  }, [reload])
 
   // The chat drives the panel through this: switch tab, open the fold, scroll to it and ring it for a moment.
   const main = useRef<HTMLElement>(null)
@@ -292,7 +297,7 @@ export default function BriefPage({ id }: { id: number }) {
 
   return (
     <>
-      <TopBar>
+      <TopBar brief={b} proposalId={id}>
         <span className="text-muted-foreground">
           <span className="hidden md:inline">Proposals / </span>
           <b className="text-foreground">{p.name}</b>

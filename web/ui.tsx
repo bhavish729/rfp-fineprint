@@ -1,8 +1,9 @@
 // Small pieces every screen shares.
 import { Fragment, Suspense, lazy, useEffect, useRef, useState, type ChangeEventHandler, type ReactNode } from 'react'
-import { api, type Source, type SourceView, type Verdict } from './api.ts'
+import { api, type Brief, type Source, type SourceView, type Verdict } from './api.ts'
 import { findQuote } from './quote.ts'
-import { signOut, useMe } from './user.ts'
+import { useMe } from './user.ts'
+import { ProfileSheet } from './Profile.tsx'
 import { Badge } from '@/components/ui/badge'
 import { Avatar as UiAvatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
@@ -248,25 +249,18 @@ function SourceViewer({ s, onClose }: { s: Source; onClose: () => void }) {
 }
 
 /** The signed-in account executive, with the way back to the picker. */
-function Me() {
+function Me({ brief, proposalId }: { brief?: Brief; proposalId?: number }) {
   const me = useMe()
-  if (!me) return null
-  return (
-    <span className="inline-flex items-center gap-2 text-xs">
-      <Avatar name={me.name} src={me.photo_url} />
-      <span>{me.name}</span>
-      <a className={cn(buttonVariants({ variant: 'link', size: 'sm' }), 'px-1')} href="#/signin" onClick={() => signOut()}>Switch user</a>
-    </span>
-  )
+  return me ? <ProfileSheet me={me} brief={brief} proposalId={proposalId} /> : null
 }
 
 /** The white bar at the top of every screen. `children` sits after the Orbit mark; put a <span className="grow" /> to push items right. */
-export const TopBar = ({ children }: { children: ReactNode }) => (
+export const TopBar = ({ children, brief, proposalId }: { children: ReactNode; brief?: Brief; proposalId?: number }) => (
   <header className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-1 md:gap-3 md:px-6">
     <a className="inline-flex min-h-11 items-center gap-2 font-bold text-foreground no-underline" href="#/">
       <span aria-hidden="true" className="size-6 rounded-md bg-primary" />Orbit
     </a>
     {children}
-    <Me />
+    <Me brief={brief} proposalId={proposalId} />
   </header>
 )
