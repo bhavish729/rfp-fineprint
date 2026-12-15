@@ -1,8 +1,9 @@
 // Six steps from upload to brief. The model reads (extract.ts); everything that decides is code.
 import { readFileSync } from 'node:fs'
-import { all, get, run, prefsFor } from './db.ts'
-import { parsePackage, tabular, ACCEPTED, type ParsedFile, type Requirement } from './parse.ts'
-import { extract, type Extraction } from './extract.ts'
+import { all, get, run, prefsFor, db } from './db.ts'
+import { parsePackage, tabular, ACCEPTED, MAX_FILES, type ParsedFile, type Requirement } from './parse.ts'
+import { extract, extractPart, type Extraction } from './extract.ts'
+import { GATE_TOKENS, tokensOf, ragProblem, parseLarge, ragExtract, type Row } from './rag.ts'
 
 export type Src = { ref: string; quote: string; ok?: boolean }
 export type When = Extraction['milestones'][number]['stated'][number] & { src: Src[] }
@@ -125,7 +126,8 @@ export function reconcile(x: Extraction, reqs: (Requirement & { ref: string })[]
 // ---------- the run ----------
 type FileRow = { id: number; name: string; path: string }
 
-export async function runPipeline(pid: number) {
+/** `ai` is replaceable so tests can run both paths without Claude. */
+export async function runPipeline(pid: number, ai = { extract, extractPart }) {
   const steps: Step[] = TITLES.map((title) => ({ title, state: 'todo', result: '' }))
   const save = (status = 'processing', error: string | null = null) =>
     run('UPDATE proposals SET steps = ?, status = ?, error = ? WHERE id = ?', JSON.stringify(steps), status, error, pid)
@@ -143,9 +145,17 @@ export async function runPipeline(pid: number) {
 
     const rows = all<FileRow>('SELECT id, name, path FROM files WHERE proposal_id = ? ORDER BY id', pid)
     if (!rows.length) throw new Error(`No readable files. Upload ${ACCEPTED}.`)
-    const parsed: ParsedFile[] = await parsePackage(rows.map((r) => ({ name: r.name, bytes: readFileSync(r.path) })))
+    const uploads = rows.map((r) => ({ name: r.name, bytes: readFileSync(r.path) }))
+    let parsed: ParsedFile[] = await parsePackage(uploads)
+    // The size gate: under GATE_TOKENS the whole package goes to Claude as before; above it, retrieval picks what each read sees.
+    const large = tokensOf(parsed.reduce((t, f) => t + f.chunks.reduce((n, c) => n + c.text.length + c.loc.length + 12, 0), 0)) > GATE_TOKENS
+    if (large) {
+      const problem = ragProblem(rows)
+      if (problem) throw new Error(problem)
+      parsed = await parseLarge(uploads, parsed)
+    } else if (rows.length > MAX_FILES) throw new Error(`Too many files: ${rows.length} (limit ${MAX_FILES} for a package that fits one read)`)
     const names: Record<string, string> = { main: 'main RFP', addendum: 'addendum', requirements: 'requirements sheet', pricing: 'pricing sheet', other: 'other file' }
-    done(0, parsed.map((f) => names[f.role]).join(', '))
+    done(0, parsed.map((f) => names[f.role]).join(', ') + (large ? ' · large package: read through retrieval' : ''))
     at = 1
 
     // Chunk ids (c1, c2, ...) are what the model cites and what the brief resolves back to a location.
@@ -154,6 +164,8 @@ export async function runPipeline(pid: number) {
     const reqs: (Requirement & { ref: string })[] = []
     let n = 0
     let pkg = ''
+    const indexRows: Row[] = []
+    if (large) db.exec('BEGIN') // tens of thousands of chunk rows: one commit, not one each
     parsed.forEach((f, i) => {
       run('UPDATE files SET kind = ?, role = ?, label = ?, tabs = ? WHERE id = ?', f.kind, f.role, f.label, JSON.stringify(f.tabs), rows[i].id)
       pkg += `\n<file label="${f.label}" role="${f.role}" name="${f.name}">\n`
@@ -162,13 +174,15 @@ export async function runPipeline(pid: number) {
         chunkText.set(ref, c.text)
         refOf.set(`${f.label}|${c.loc}`, ref)
         run('INSERT INTO chunks (proposal_id, file_id, ref, loc, text) VALUES (?, ?, ?, ?, ?)', pid, rows[i].id, ref, c.loc, c.text)
-        pkg += `[${ref}] ${c.loc}\n${c.text}\n\n`
+        if (large) indexRows.push({ ref, label: f.label, loc: c.loc, text: c.text, role: f.role })
+        else pkg += `[${ref}] ${c.loc}\n${c.text}\n\n`
         return ref
       })
       pkg += '</file>\n'
       for (const r of f.requirements) reqs.push({ ...r, ref: refs[r.chunk] })
     })
-    // shortcut: the whole package goes in one call (Acme is ~53k characters); split by file if one ever nears the model's window
+    if (large) db.exec('COMMIT')
+    // shortcut: the whole package goes in one call (Acme is ~53k characters); the gate sends anything near the model's window to retrieval
     if (pkg.length > 2_000_000) throw new Error('This package is too large to read in one pass.')
     const tabs = parsed.reduce((t, f) => t + f.tabs.length, 0)
     const sections = parsed.filter((f) => !tabular(f.kind)).reduce((t, f) => t + f.chunks.length, 0)
@@ -177,11 +191,18 @@ export async function runPipeline(pid: number) {
 
     // EXTRACT_FIXTURE=1 swaps Claude for a hand-written reading of the Acme package (UI work with no key). The step says so.
     const fixture = !!process.env.EXTRACT_FIXTURE
-    const x = fixture
-      ? (await import('../fixtures/acme-extraction.ts')).build((label, loc) => refOf.get(`${label}|${loc}`) ?? '')
-      : await extract(pkg, prefsFor(pid).wording)
+    let retrieved = ''
+    let x: Extraction
+    if (large) {
+      const r = await ragExtract(indexRows, `p${pid}`, prefsFor(pid).wording, ai.extractPart)
+      x = r.x
+      retrieved = `retrieved ${r.sent} of ${n} chunks across 3 reads (${r.tokens.input} tokens in, ${r.tokens.output} out) · `
+    } else
+      x = fixture
+        ? (await import('../fixtures/acme-extraction.ts')).build((label, loc) => refOf.get(`${label}|${loc}`) ?? '')
+        : await ai.extract(pkg, prefsFor(pid).wording)
     const tally = verify(x, chunkText)
-    done(2, `${fixture ? 'HAND-WRITTEN FIXTURE, not Claude · ' : ''}${x.milestones.length} dates, ${x.scoring.length} scoring weights, ${x.unusual_terms.length} terms, ${x.contacts.length} contacts, ${x.buying_groups.length} buying groups · ${tally.ok} of ${tally.total} quotes found in the source`,
+    done(2, `${fixture ? 'HAND-WRITTEN FIXTURE, not Claude · ' : ''}${retrieved}${x.milestones.length} dates, ${x.scoring.length} scoring weights, ${x.unusual_terms.length} terms, ${x.contacts.length} contacts, ${x.buying_groups.length} buying groups · ${tally.ok} of ${tally.total} quotes found in the source`,
       tally.ok === tally.total ? 'done' : 'flag')
     at = 3
 
@@ -203,6 +224,7 @@ export async function runPipeline(pid: number) {
     steps[5] = { ...steps[5], state: 'done', result: 'Contact map, time zones, section order · every line sourced' }
     save('ready')
   } catch (e) {
+    if (db.isTransaction) db.exec('ROLLBACK')
     steps[at] = { ...steps[at], state: 'error', result: (e as Error).message }
     save('error', (e as Error).message)
   }

@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
 import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS, logChat, topSuggestions, clearChat } from './db.ts'
-import { expandUploads, tabular, ACCEPTED, type Upload } from './parse.ts'
+import { expandUploads, tabular, ACCEPTED, UPLOAD_MAX_FILES, type Upload } from './parse.ts'
 import { runPipeline, proposalRow } from './pipeline.ts'
 import { buildBrief } from './brief.ts'
 import { dashboard } from './dashboard.ts'
@@ -48,7 +48,7 @@ async function addFiles(pid: number, form: FormData) {
   const uploads: Upload[] = []
   for (const f of form.getAll('files'))
     if (f instanceof File) uploads.push({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })
-  const { files, skipped } = expandUploads(uploads)
+  const { files, skipped } = expandUploads(uploads, 0, UPLOAD_MAX_FILES)
   const dir = `${DATA_DIR}/uploads/${pid}`
   mkdirSync(dir, { recursive: true })
   for (const f of files) {

@@ -1,4 +1,4 @@
-# Plan: one source viewer for every citation (for review, nothing built yet)
+# Plan: one source viewer for every citation (v2.1: built, see "What shipped in v2.1")
 
 ## What you asked for (in my words)
 - **One shared component.** A citation in the brief, on the dashboard or in a chat answer opens the same viewer, which behaves the same everywhere.
@@ -91,3 +91,29 @@ The Correct, Wrong value, Wrong place and Something missing buttons and the `fac
 1. **LibreOffice in the container,** for real Word and PowerPoint layout. It adds roughly 400–600 MB to the image and a few seconds per file at upload. The alternative is a browser-side Word renderer (a new dependency, docx-preview): no page boxes, and PowerPoint is not covered.
 2. **The chat must quote.** Every chat citation then carries an exact quote, which makes answers slightly longer. Without it, chat citations cannot be verified.
 3. **The other pipeline.** Does `rfp-rag` (the LlamaParse pipeline) need to store folder paths and PDF boxes in the same way? If so, its session needs the same change, because the viewer reads whatever the chunks hold.
+
+## What shipped in v2.1 (2026-12-15)
+
+| Plan item | Status |
+|---|---|
+| 1. Folder paths and the same-name fix | Done in v2.0 (`files.folder`, replace only on same folder and name). |
+| 2. `cite` endpoint, one `<Citation>`/`<SourceViewer>`, chat cards with exact quotes | Done in v2.0. A made-up citation comes back `ok: false` with no `ref`. |
+| 3. Excel grid from the original file | Already built before this release: `GET /files/:fid/grid` reads the real `.xlsx` or CSV with empty cells kept, and `Original.tsx` shades the cited row and marks the quoted cells. Not new; now covered by the coverage test on a messy workbook. |
+| 4. PDF page with the quote marked | Already built before this release: react-pdf shows the real page opened at the cited page, and the quote is marked in the text layer. It is a yellow mark, not a drawn rectangle. Now covered by the coverage test on a 6-page PDF. |
+| 5. Word and PowerPoint to PDF with LibreOffice | **Skipped by decision.** Word is shown with `docx-preview` and slides with `pptx-renderer`, both marked in the page. |
+| 6. Second test package, coverage test | Done: `fixtures/make-stress-package.ts` and `server/coverage.test.ts`. |
+
+**The stress package** is built by the script, not committed (`node fixtures/make-stress-package.ts` writes `fixtures/Stress_Package.zip`, git-ignored, about 70 kB). It holds 162 files: nested folders three levels deep; `MSA.docx`, `Deck.pptx`, `Requirements.*` and `Readme.md` each twice with different content; a 6-page PDF (page 4 has no text, as a scanned page would); the sample deck and a reordered copy; a messy workbook (merged cells, a blank first column, gaps, blank rows, an empty tab); a CSV; a Word file with unnumbered headings; and 150 small filler notes, every tenth named `Notes.txt`.
+
+**The coverage test** parses the stress package, Acme and Globex with the real parser, stores them as the pipeline does, and for every chunk takes a quote from it (a phrase of prose; for a sheet row the longest cell and the whole row). Each quote goes through `cite`, then `source/:ref`, then the highlight: the grid cells for sheets, the pdf.js text items of that page for PDFs, the stored text for Word, slides and text. The highlighted text must equal the quote, and any miss is listed by file, folder and location. Result: 0 misses (stress 201 quotes over 162 files; Acme and Globex also 0). A made-up citation (no such place, or a real page with an invented quote) is never `ok`.
+
+**Not covered, and why**
+- The model's own quotes: the extraction needs Claude. The test uses quotes taken from the parsed chunks, which is what `verify()` checks the model's quotes against.
+- Word and slides are marked in the browser inside the rendered document, so the test checks the stored section, not the drawn page. No browser screenshots were taken in this release (the plan's item 4 under "How we prove it"); do the phone and desktop pass by hand before shipping.
+- No scanned PDF with a real image, and no real PowerPoint-exported deck (the decks come from pptxgenjs).
+- The upload cap of 50 files rejects the stress package (a test asserts that). Lifting it belongs to v2.2.
+
+**Findings from the run**
+- Same-named files get the same short label (two "MSA", two "Deck", two "Requirements"), so "MSA §1" is ambiguous. `cite` copes by choosing the one whose text holds the quote, but the label itself should include the folder when names repeat.
+- A merged cell is read once per merged position, so a merged title row repeats its text in the chunk ("Title | Title"). Quotes of a single cell still match.
+- `Readme.md` was labelled "Addendum" because its text mentions an addendum in its first 300 characters; role detection by keyword is loose.

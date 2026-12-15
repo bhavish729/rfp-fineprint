@@ -17,6 +17,7 @@ Sources: PRD "RFP brief MVP PRD", design canvas "RFP brief web design" (artboard
 ## What is not local
 
 - **Claude API calls.** The RFP text and chat messages go to Anthropic. Everything else (files, database, server, UI) stays on this Mac.
+- **v2.2, large packages only** (over about 150k tokens of text): PDF and PowerPoint files go to LlamaParse (LlamaIndex's hosted parser) for reading. Word, Excel, CSV and text stay local, and so do the index and retrieval (the Python service in `rag/`). Packages under the gate never leave this Mac except as Claude calls. This reverses the "LlamaIndex / LlamaParse? No" and "RAG pipeline? No" decisions above for that one case.
 - **Fonts.** The design loads Inter from Google Fonts. The build bundles Inter or uses the system font.
 - CopilotKit cloud, its licence key and its hosted services are not used.
 

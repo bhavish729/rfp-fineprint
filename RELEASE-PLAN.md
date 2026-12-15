@@ -44,6 +44,19 @@ From `../rfp-rag/README.md`: keep v1 as the default and switch to RAG above abou
 
 Tested at 1,000 and 5,000 pages, not 100,000. Note in the README that PDF and slide files leave the machine for parsing.
 
+**Status (built on branch `v2/v22-rag`, not merged):**
+- Done: the gate in `runPipeline` (`server/pipeline.ts`, 150k tokens of package text, `RAG_GATE_TOKENS`), `server/rag.ts` (sidecar client, LlamaParse for `.pdf`/`.pptx`, retrieval per topic), `extractPart` in `server/extract.ts`, the sidecar in `rag/` (`pnpm rag`), tests with Claude and the sidecar mocked, README, PLAN.
+- The 50-file cap now applies only below the gate (uploads allow 1,000 files; a small package over 50 files fails on its first step instead of at upload). The 2M-character cap is unreachable below the gate and does not apply above it.
+- Not changed: `Dockerfile` and `wrangler.jsonc`. The hosted demo reads small packages only; a large one fails on step 1 with "missing RAG_URL".
+
+**What deploy needs before large packages work on the hosted demo** (none of it tried):
+1. Python 3.11 or 3.12 and `uv` in the image (the base is `node:26-slim`), `COPY rag ./rag`, `uv sync --project rag --frozen` at build, and the two models (`BAAI/bge-small-en-v1.5`, `Xenova/ms-marco-MiniLM-L-6-v2`) downloaded at build so a cold start does not fetch them. Expect +1 GB or more on the image.
+2. Two processes in one container: `uv run --directory rag python -m rag.service &` then `node server/index.ts` (a shell `CMD` or a small supervisor; the sidecar listens on 127.0.0.1:8765 only).
+3. `RAG_URL=http://127.0.0.1:8765` in the image `ENV`, and `LLAMA_CLOUD_API_KEY` as a Worker secret passed through `worker/index.ts` to the container, like the Claude key.
+4. A bigger `instance_type` than `standard-1`: indexing runs on CPU at about 40 chunks per second on a laptop (108 s for 1,000 pages), and the index lives in memory.
+5. A decision on privacy: the demo's PDF and slide files then go to LlamaParse.
+Until then run it locally: `pnpm rag` beside `pnpm dev`.
+
 ## Known risks
 
 - All sessions edit one checkout. From here on, new work goes in its own worktree (`scripts/worktree.sh`), and lands on `main` only through this order.

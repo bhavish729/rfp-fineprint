@@ -25,7 +25,9 @@ export type ParsedFile = {
 }
 
 const MAX_BYTES = 30 * 1024 * 1024
-const MAX_FILES = 50
+export const MAX_FILES = 50
+/** Most files one upload may hold. Only the large-package (RAG) path may read more than MAX_FILES; the pipeline enforces MAX_FILES on the standard path. */
+export const UPLOAD_MAX_FILES = 1000
 const KINDS: Record<string, Kind> = {
   '.docx': 'docx', '.xlsx': 'xlsx', '.pptx': 'pptx', '.pdf': 'pdf',
   '.md': 'text', '.markdown': 'text', '.txt': 'text', '.csv': 'csv',
@@ -36,7 +38,7 @@ export const ACCEPTED = 'Word .docx, Excel .xlsx, PowerPoint .pptx, PDF, Markdow
  * Flattens zips and drops junk. Names are reduced to their basename and the zip's folders are kept apart in `folder`,
  * with "." and ".." dropped, so they are only shown, never used as a disk path.
  */
-export function expandUploads(uploads: Upload[], depth = 0): { files: Upload[]; skipped: string[] } {
+export function expandUploads(uploads: Upload[], depth = 0, maxFiles = MAX_FILES): { files: Upload[]; skipped: string[] } {
   const files: Upload[] = []
   const skipped: string[] = []
   for (const u of uploads) {
@@ -51,14 +53,14 @@ export function expandUploads(uploads: Upload[], depth = 0): { files: Upload[]; 
         // originalSize is checked before inflating, so a zip bomb is never unpacked
         filter: (f) => !f.name.endsWith('/') && f.originalSize <= MAX_BYTES,
       })
-      const r = expandUploads(Object.entries(inner).map(([n, bytes]) => ({ name: n, bytes })), 1)
+      const r = expandUploads(Object.entries(inner).map(([n, bytes]) => ({ name: n, bytes })), 1, maxFiles)
       files.push(...r.files)
       skipped.push(...r.skipped)
     } else if (KINDS[ext]) files.push({ name, bytes: u.bytes, folder })
     else if (['.doc', '.xls', '.ppt'].includes(ext)) skipped.push(`${name} (old Office format: save it as ${ext}x and upload again)`)
     else skipped.push(`${name} (not read; we read ${ACCEPTED})`)
   }
-  if (files.length > MAX_FILES) throw new Error(`Too many files: ${files.length} (limit ${MAX_FILES})`)
+  if (files.length > maxFiles) throw new Error(`Too many files: ${files.length} (limit ${maxFiles})`)
   return { files, skipped }
 }
 
@@ -308,7 +310,8 @@ export async function parsePackage(files: Upload[]): Promise<ParsedFile[]> {
 }
 
 /** Decides what each file is (main RFP, addendum, requirements, pricing) and gives it a short label for sources. */
-export function sortPackage(files: ParsedFile[]) {
+/** `preferMain`: in a big package the largest document may be reference material, so a file that says it is the RFP wins over size. */
+export function sortPackage(files: ParsedFile[], preferMain?: (name: string) => boolean) {
   const spaced = (f: ParsedFile) => f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
   const size = (f: ParsedFile) => f.chunks.reduce((n, c) => n + c.text.length, 0)
   for (const f of files) {
@@ -318,6 +321,7 @@ export function sortPackage(files: ParsedFile[]) {
     } else if (/addend|amendment/i.test(name + ' ' + (f.chunks[0]?.text.slice(0, 300) ?? ''))) f.role = 'addendum'
   }
   const docs = files.filter((f) => !tabular(f.kind) && f.role === 'other').sort((a, b) => size(b) - size(a))
+  if (preferMain) docs.sort((a, b) => Number(preferMain(spaced(b))) - Number(preferMain(spaced(a)))) // stable: size order within each group
   if (docs[0]) docs[0].role = 'main'
 
   const addenda = files.filter((f) => f.role === 'addendum')

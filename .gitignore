@@ -7,3 +7,6 @@ seed
 .demo-password
 .copilotkit
 fixtures/Acme_Co_RFP.zip
+rag/.venv
+__pycache__
+fixtures/Stress_Package.zip
