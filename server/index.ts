@@ -205,6 +205,7 @@ The brief and the full package text are in your context. Answer only from them a
 The buyer's priority labels (such as Mandatory, High, Medium) are fixed. Quote them exactly as the sheet has them and never relabel a requirement, even if asked.
 
 When facts are the answer, call show_cards so he sees them as cards with their sources.
+When the fact is also in the brief beside the chat, call show_in_brief with its section and source so the brief scrolls to it and highlights it.
 When he asks to change how the brief is arranged, who a topic is routed to, how things are worded, or which time zones are shown, call suggest_change. You cannot change the brief yourself: he approves each change in the card, so never say a change is done until the tool result says he approved it.
 When he asks for an email or message, call draft_message.`,
 })

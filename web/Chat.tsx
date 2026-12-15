@@ -11,18 +11,48 @@ import {
   useAgent,
   ToolCallStatus,
 } from '@copilotkit/react-core/v2'
-import '@copilotkit/react-core/v2/styles.css'
-import './chat.css'
+import '@copilotkit/react-core/v2/styles.css' // its colours and radius come from our tokens: see [data-copilotkit] in tailwind.css
 import { api, type Brief, type PrefRow, type Source } from './api.ts'
 import { Chip, Src } from './ui.tsx'
 import { useMe } from './user.ts'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Label } from '@/components/ui/label'
 
 const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal Desk terms', team: 'Team' }
 
-type Shared = { proposalId: number; prefs: PrefRow[]; refresh: () => void; reload: () => void }
+/** Every part of the brief the chat can point at; the ids are the `sec-…` ids in Brief.tsx. */
+export const SECTIONS = {
+  deadline: 'Next deadline',
+  gonogo: 'Go / no-go',
+  watch: 'Watch out for',
+  'do-next': 'Do this next',
+  buyer: 'Buyer and why now',
+  learned: 'Learned from you',
+  'watch-all': 'All watch-outs',
+  knockouts: 'Knock-outs',
+  scoring: 'How the buyer scores',
+  deadlines: 'All deadlines',
+  questions: 'Questions for our team',
+  contacts: 'Who we may contact',
+  'deal-plan': 'Deal plan',
+  goals: 'Goals and volumes',
+  requirements: 'Requirements tab',
+  commercial: 'Commercial tab',
+  timeline: 'Timeline tab',
+  sources: 'Sources tab',
+} as const
+export type Section = keyof typeof SECTIONS
+/** Scroll the brief to a section and/or the fact cited at `where`, open it, ring it. False when it is not in the brief. */
+export type Focus = (t: { section?: Section; where?: string }) => boolean
+// where an approved change shows up in the brief
+const CHANGED: Record<string, Section> = { deal_order: 'deal-plan', contact: 'questions', timezone: 'deadline', wording: 'learned' }
+
+type Shared = { proposalId: number; prefs: PrefRow[]; refresh: () => void; reload: () => Promise<unknown>; focus: Focus }
 const Ctx = createContext<Shared>(null!)
 
-export default function Chat(props: { proposalId: number; brief: Brief; reload: () => void }) {
+export default function Chat(props: { proposalId: number; brief: Brief; reload: () => Promise<unknown>; focus: Focus }) {
   return (
     <CopilotKitProvider runtimeUrl="/api/copilotkit" enableInspector={false}>
       <Inner {...props} />
@@ -30,7 +60,7 @@ export default function Chat(props: { proposalId: number; brief: Brief; reload: 
   )
 }
 
-function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief; reload: () => void }) {
+function Inner({ proposalId, brief, reload, focus }: { proposalId: number; brief: Brief; reload: () => Promise<unknown>; focus: Focus }) {
   const [prefs, setPrefs] = useState<PrefRow[]>([])
   const [pkg, setPkg] = useState('')
   const refresh = useCallback(() => void api.prefs(proposalId).then(setPrefs).catch(() => {}), [proposalId])
@@ -84,6 +114,21 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
     render: Cards,
   })
 
+  // Read-only: it can only move the reader's eye. Nothing it takes can change a fact or a priority label.
+  useFrontendTool({
+    name: 'show_in_brief',
+    description:
+      'Scroll the brief beside the chat to where a fact is and highlight it (opens the section or tab it is in). Call it whenever your answer is about something already in the brief, together with show_cards.',
+    parameters: z.object({
+      section: z.enum(Object.keys(SECTIONS) as [Section, ...Section[]]).describe(
+        'The part of the brief: ' + Object.entries(SECTIONS).map(([k, v]) => `${k} = ${v}`).join('; '),
+      ),
+      source: z.string().optional().describe('The source location of the fact exactly as the brief writes it, e.g. "RFP §5.1"; rings that line'),
+    }),
+    handler: async ({ section, source }) =>
+      focus({ section, where: source }) ? 'shown in the brief' : 'that part is not in this brief',
+  })
+
   useFrontendTool({
     name: 'draft_message',
     description: 'Draft an email for him to send himself. It is never sent by this tool.',
@@ -113,23 +158,24 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
   })
 
   return (
-    <Ctx.Provider value={{ proposalId, prefs, refresh, reload }}>
-      <div className="stack">
-        <section className="card chat-card">
-          <div className="row chat-head">
-            <span className="card-title grow">Ask your brief</span>
-            <span className="muted small">Changes need your OK</span>
-          </div>
+    <Ctx.Provider value={{ proposalId, prefs, refresh, reload, focus }}>
+      <div className="flex flex-col gap-3">
+        <Card className="gap-0 overflow-hidden py-0">
+          <CardHeader className="flex-row items-center gap-2 border-b px-4 py-3">
+            <CardTitle className="flex-1">Ask your brief</CardTitle>
+            <CardDescription className="text-xs">Changes need your OK</CardDescription>
+          </CardHeader>
           {!!chips?.learned && (
-            <div className="row muted small">
-              <span className="grow">Starter chips: based on what you ask most</span>
-              <button type="button" className="btn" onClick={() => api.clearChat().then(loadChips)}>Clear history</button>
+            <div className="flex items-center gap-2 border-b px-4 text-xs text-muted-foreground">
+              <span className="flex-1">Starter chips: based on what you ask most</span>
+              <Button variant="ghost" size="sm" onClick={() => api.clearChat().then(loadChips)}>Clear history</Button>
             </div>
           )}
-          <div className="chat-box">
+          {/* tall enough to read an answer without scrolling the page; the preferences panel stays in view below it */}
+          <div className="flex h-[max(420px,75vh)] flex-col md:h-[max(480px,calc(100vh-400px))] [&>*]:min-h-0 [&>*]:flex-1">
             <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask, or tell the brief what to change…' }} />
           </div>
-        </section>
+        </Card>
         <Prefs brief={brief} />
       </div>
     </Ctx.Provider>
@@ -140,14 +186,14 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
 type Card = { title: string; detail: string; source: string; quote?: string; badge?: string }
 function Cards({ args, status }: { args: Partial<{ cards: Card[] }>; status: ToolCallStatus }) {
   return (
-    <div className="stack tool-cards">
+    <div className="my-1.5 flex flex-col gap-2">
       {(args.cards ?? []).map((c, i) => (
-        <div className="tool-card" key={i}>
+        <Card className="items-start gap-1 px-3 py-2.5 shadow-none" key={i}>
           {c?.badge && <Chip>{c.badge}</Chip>}
-          <div className="card-title">{c?.title}</div>
+          <div className="font-semibold">{c?.title}</div>
           <div>{c?.detail}</div>
-          {status === ToolCallStatus.InProgress || !c?.source ? <div className="muted small">{c?.source}</div> : <CardSource card={c} />}
-        </div>
+          {status === ToolCallStatus.InProgress || !c?.source ? <div className="text-xs text-muted-foreground">{c?.source}</div> : <CardSource card={c} />}
+        </Card>
       ))}
     </div>
   )
@@ -155,8 +201,9 @@ function Cards({ args, status }: { args: Partial<{ cards: Card[] }>; status: Too
 
 /** The card's citation, checked against the package, as the same source chip the brief uses (opens the original). */
 function CardSource({ card }: { card: Card }) {
-  const { proposalId } = useContext(Ctx)
+  const { proposalId, focus } = useContext(Ctx)
   const [src, setSrc] = useState<Source | null>(null)
+  const [missing, setMissing] = useState(false)
   useEffect(() => {
     if (!card.quote) return setSrc({ where: card.source, quote: '(the chat gave no quote)', ok: false, pid: proposalId })
     api.cite(proposalId, card.source, card.quote).then(
@@ -164,7 +211,16 @@ function CardSource({ card }: { card: Card }) {
       () => setSrc(null),
     )
   }, [proposalId, card.source, card.quote])
-  return src ? <Src src={[src]} /> : <div className="muted small">{card.source}</div>
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {src ? <Src src={[src]} /> : <span className="text-xs text-muted-foreground">{card.source}</span>}
+      {missing ? (
+        <span className="text-xs text-muted-foreground">Not in the brief; open the source instead</span>
+      ) : (
+        <Button variant="outline" size="sm" onClick={() => setMissing(!focus({ where: card.source }))}>Show in brief</Button>
+      )}
+    </div>
+  )
 }
 
 function Draft({ args }: { args: Partial<{ to: string; subject: string; body: string }> }) {
@@ -172,21 +228,17 @@ function Draft({ args }: { args: Partial<{ to: string; subject: string; body: st
   const { to = '', subject = '', body = '' } = args
   const mailto = `mailto:${encodeURIComponent(to.includes('@') ? to : '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   return (
-    <div className="tool-card stack">
-      <div className="muted small">Draft, not sent · To: {to}</div>
-      <div className="card-title">{subject}</div>
-      <div className="draft-body">{body}</div>
-      <div className="row">
-        <a className="btn" href={mailto}>Open in email</a>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`).then(() => setCopied(true))}
-        >
+    <Card className="my-1.5 gap-2 px-3 py-3 shadow-none">
+      <div className="text-xs text-muted-foreground">Draft, not sent · To: {to}</div>
+      <div className="font-semibold">{subject}</div>
+      <div className="whitespace-pre-wrap">{body}</div>
+      <div className="flex flex-wrap gap-2">
+        <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href={mailto}>Open in email</a>
+        <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`).then(() => setCopied(true))}>
           {copied ? 'Copied' : 'Copy'}
-        </button>
+        </Button>
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -233,7 +285,7 @@ type SuggestionProps =
   | { args: Change; status: ToolCallStatus.Complete; respond: undefined; result: string }
 
 function Suggestion(p: SuggestionProps) {
-  const { proposalId, prefs, refresh, reload } = useContext(Ctx)
+  const { proposalId, prefs, refresh, reload, focus } = useContext(Ctx)
   const [remember, setRemember] = useState(p.args.kind !== 'timezone' || p.args.who !== 'client') // a buyer's zone rarely belongs on every brief
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -245,8 +297,9 @@ function Suggestion(p: SuggestionProps) {
     setBusy(true)
     try {
       const { id } = await api.savePref({ proposal_id: remember ? null : proposalId, origin: proposalId, ...toPref(p.args) })
-      reload()
+      await reload()
       refresh()
+      setTimeout(() => focus({ section: CHANGED[p.args.kind] }), 50) // after React has drawn the new brief
       await p.respond({ approved: true, remembered: remember, preference_id: id })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -257,36 +310,40 @@ function Suggestion(p: SuggestionProps) {
   }
   async function undo() {
     await api.undoPref(done!.preference_id!)
-    reload()
+    await reload()
     refresh()
+    setTimeout(() => focus({ section: CHANGED[p.args.kind!] }), 50)
   }
 
   return (
-    <div className="suggest stack">
-      <div className="card-title">Suggested change to the brief</div>
+    <Card className="my-1.5 gap-2 border-learned-foreground/30 bg-learned/50 px-3 py-3 shadow-none">
+      <div className="font-semibold">Suggested change to the brief</div>
       <div>{p.args.summary}</div>
-      <div className="suggest-change">{plain(p.args)}</div>
-      {p.args.kind === 'wording' && <div className="muted small">A plain swap (X → Y) applies now; other rules apply on Run again.</div>}
-      {(error || done?.error) && <div className="suggest-error">{error || done?.error}</div>}
+      <div className="font-semibold">{plain(p.args)}</div>
+      {p.args.kind === 'wording' && <div className="text-xs text-muted-foreground">A plain swap (X → Y) applies now; other rules apply on Run again.</div>}
+      {(error || done?.error) && <div role="alert" className="text-danger-foreground">{error || done?.error}</div>}
       {p.status === ToolCallStatus.Executing && (
         <>
-          <label className="row check">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+          <Label className="min-h-11 cursor-pointer font-normal">
+            <Checkbox className="size-5 bg-card" checked={remember} onCheckedChange={(v) => setRemember(v === true)} />
             Remember for every brief
-          </label>
-          <div className="row">
-            <button type="button" className="btn primary" disabled={busy} onClick={approve}>Approve</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => p.respond({ approved: false })}>Not now</button>
+          </Label>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={approve}>Approve</Button>
+            <Button variant="outline" disabled={busy} onClick={() => p.respond({ approved: false })}>Not now</Button>
           </div>
         </>
       )}
       {done && (
-        <div className="row">
+        <div className="flex flex-wrap items-center gap-2">
           {done.approved ? <Chip tone="green">Approved</Chip> : <Chip>Not applied</Chip>}
-          {done.approved && (saved ? <button type="button" className="btn" onClick={undo}>Undo</button> : <span className="muted small">Undone</span>)}
+          {done.approved && saved && p.args.kind && (
+            <Button variant="outline" size="sm" onClick={() => focus({ section: CHANGED[p.args.kind!] })}>Show in brief</Button>
+          )}
+          {done.approved && (saved ? <Button variant="outline" size="sm" onClick={undo}>Undo</Button> : <span className="text-xs text-muted-foreground">Undone</span>)}
         </div>
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -309,32 +366,36 @@ function Prefs({ brief }: { brief: Brief }) {
   ].filter((g) => g.rows.length)
   const undo = (id: number) => api.undoPref(id).then(() => (reload(), refresh()))
   return (
-    <section className="card stack">
-      <div className="card-title">Your preferences</div>
-      {/* what this brief is using right now, defaults included, so the panel is never blank */}
-      <div>
-        <div className="muted small">In use on this brief</div>
-        <div className="line">Who to tag: {Object.entries(brief.prefs.contact_map).map(([t, p]) => `${t} → ${p}`).join(' · ')}</div>
-        <div className="line">Times: yours in {brief.zones.ae.label}, the client's in {brief.zones.client.label}{brief.zones.client.from_rfp && ' (from the RFP)'}</div>
-      </div>
-      <div className="muted small">Saved by you</div>
-      {groups.length ? (
-        groups.map((g) => (
-          <div key={g.title}>
-            <div className="muted small">{g.title}</div>
-            {g.rows.map((r) => (
-              <div className="row line" key={r.id}>
-                <span className="grow">{describe(r)}</span>
-                <span className="muted small">{r.proposal_id == null ? 'every brief' : 'this brief only'}</span>
-                <button type="button" className="btn" onClick={() => undo(r.id)}>Undo</button>
-              </div>
-            ))}
-          </div>
-        ))
-      ) : (
-        <div className="muted">Nothing saved yet. Ask the chat to change something, then approve it.</div>
-      )}
-      <div className="muted small">Locked: the buyer's priority labels are always shown exactly as written.</div>
-    </section>
+    <Card className="gap-3 py-4">
+      <CardHeader className="px-4">
+        <CardTitle>Your preferences</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 px-4">
+        {/* what this brief is using right now, defaults included, so the panel is never blank */}
+        <div>
+          <div className="text-xs text-muted-foreground">In use on this brief</div>
+          <div className="border-t py-2">Who to tag: {Object.entries(brief.prefs.contact_map).map(([t, p]) => `${t} → ${p}`).join(' · ')}</div>
+          <div className="border-t py-2">Times: yours in {brief.zones.ae.label}, the client's in {brief.zones.client.label}{brief.zones.client.from_rfp && ' (from the RFP)'}</div>
+        </div>
+        <div className="text-xs text-muted-foreground">Saved by you</div>
+        {groups.length ? (
+          groups.map((g) => (
+            <div key={g.title}>
+              <div className="text-xs text-muted-foreground">{g.title}</div>
+              {g.rows.map((r) => (
+                <div className="flex flex-wrap items-center gap-2 border-t py-1" key={r.id}>
+                  <span className="flex-1">{describe(r)}</span>
+                  <span className="text-xs text-muted-foreground">{r.proposal_id == null ? 'every brief' : 'this brief only'}</span>
+                  <Button variant="outline" size="sm" onClick={() => undo(r.id)}>Undo</Button>
+                </div>
+              ))}
+            </div>
+          ))
+        ) : (
+          <div className="text-muted-foreground">Nothing saved yet. Ask the chat to change something, then approve it.</div>
+        )}
+        <div className="text-xs text-muted-foreground">Locked: the buyer's priority labels are always shown exactly as written.</div>
+      </CardContent>
+    </Card>
   )
 }
