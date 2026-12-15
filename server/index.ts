@@ -10,7 +10,7 @@ import { createCopilotEndpoint } from '@copilotkit/runtime/v2/hono'
 import { z } from 'zod'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
-import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS } from './db.ts'
+import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS, logChat, topSuggestions, clearChat } from './db.ts'
 import { expandUploads, tabular, ACCEPTED, type Upload } from './parse.ts'
 import { runPipeline, proposalRow } from './pipeline.ts'
 import { buildBrief } from './brief.ts'
@@ -52,13 +52,15 @@ async function addFiles(pid: number, form: FormData) {
   const dir = `${DATA_DIR}/uploads/${pid}`
   mkdirSync(dir, { recursive: true })
   for (const f of files) {
-    // the same file name again replaces the earlier copy (a corrected sheet, a re-sent addendum)
-    const old = get<{ id: number; path: string }>('SELECT id, path FROM files WHERE proposal_id = ? AND name = ?', pid, f.name)
+    // the same file in the same folder again replaces the earlier copy (a corrected sheet, a re-sent addendum);
+    // the same name in another folder is a different file
+    const folder = f.folder ?? ''
+    const old = get<{ id: number; path: string }>('SELECT id, path FROM files WHERE proposal_id = ? AND name = ? AND folder = ?', pid, f.name, folder)
     if (old) {
       rmSync(old.path, { force: true })
       run('DELETE FROM files WHERE id = ?', old.id)
     }
-    const fid = Number(run('INSERT INTO files (proposal_id, name, path) VALUES (?, ?, ?)', pid, f.name, '').lastInsertRowid)
+    const fid = Number(run('INSERT INTO files (proposal_id, name, path, folder) VALUES (?, ?, ?, ?)', pid, f.name, '', folder).lastInsertRowid)
     const path = `${dir}/${fid}${extname(f.name).toLowerCase()}` // the disk name is ours, never the uploader's
     writeFileSync(path, f.bytes)
     run('UPDATE files SET path = ? WHERE id = ?', path, fid)
@@ -177,6 +179,14 @@ app.delete('/api/preferences/:id', (c) => {
   run('DELETE FROM preferences WHERE id = ?', Number(c.req.param('id')))
   return c.json({ ok: true })
 })
+
+// Chip learning: implicit, chips only. Nothing here can change a brief.
+app.get('/api/chat-suggestions', (c) => c.json(topSuggestions(3, Number(c.req.query('proposal')) || undefined)))
+app.post('/api/chat-suggestions', async (c) => {
+  const b = await c.req.json().catch(() => ({}))
+  return c.json({ stored: logChat(Number.isInteger(b.proposal_id) ? b.proposal_id : null, String(b.text ?? '')) })
+})
+app.delete('/api/chat-suggestions', (c) => (clearChat(), c.json({ ok: true })))
 
 app.get('/api/health', (c) => c.json({ model: MODEL, key: !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) }))
 

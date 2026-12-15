@@ -75,9 +75,16 @@ test('a mixed zip: new types are read, old Office formats are reported', async (
   const z = zipSync({ 'brief.md': enc('# Scope\nx'), 'reqs.csv': enc('ID,Requirement,Priority\nA-1,Must do,Mandatory'), 'notes.txt': enc('hi'), 'old.doc': enc('x'), 'old.ppt': enc('x') })
   const { files, skipped } = expandUploads([{ name: 'pack.zip', bytes: z }])
   assert.deepEqual(files.map((f) => f.name).sort(), ['brief.md', 'notes.txt', 'reqs.csv'])
+  assert.ok(files.every((f) => f.folder === ''))
   assert.equal(skipped.length, 2)
   assert.match(skipped.join(), /old Office format/)
   const p = await parsePackage(files)
   assert.deepEqual(p.map((f) => `${f.name} ${f.kind}`).sort(), ['brief.md text', 'notes.txt text', 'reqs.csv csv'])
   assert.equal(p.find((f) => f.kind === 'csv')!.requirements[0].priority, 'Mandatory')
+})
+
+test('zip folders are kept for display, same names in different folders stay apart, and ".." never survives', () => {
+  const z = zipSync({ 'Pack/Legal/MSA.docx': enc('a'), 'Pack/Old/MSA.docx': enc('b'), '../../x/notes.txt': enc('c'), './top.md': enc('d') })
+  const { files } = expandUploads([{ name: 'p.zip', bytes: z }])
+  assert.deepEqual(files.map((f) => `${f.folder}|${f.name}`).sort(), ['Pack/Legal|MSA.docx', 'Pack/Old|MSA.docx', 'x|notes.txt', '|top.md'].sort())
 })

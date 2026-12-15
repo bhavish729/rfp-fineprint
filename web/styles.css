@@ -72,3 +72,22 @@ h2 { margin: 0; font-size: 18px; }
   .viewer { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; margin: 0; }
   .viewer-feedback .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
 }
+
+/* the original file inside the viewer */
+.viewer-tree { margin: 8px 16px 0; color: var(--ink-2); }
+.viewer-tree summary { cursor: pointer; }
+.viewer-tree ul { margin: 4px 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+.viewer-tree ul ul { max-height: none; }
+.crumbs { overflow-wrap: anywhere; }
+.orig-nav { position: sticky; top: -12px; background: var(--card); z-index: 2; padding: 4px 0 8px; }
+.orig-pdf .react-pdf__Page { margin: 0 auto; box-shadow: 0 0 0 1px var(--line); }
+.orig-pdf .textLayer mark.hl { color: transparent; background: rgb(253 224 71 / 0.55); padding: 0; border-radius: 0; }
+.orig-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; }
+.orig-tabs .btn { min-height: 30px; padding: 4px 10px; white-space: nowrap; flex: none; }
+.orig-grid { overflow: auto; max-height: 60vh; }
+.orig-grid thead th { position: sticky; top: 0; z-index: 1; }
+.orig-grid .sheet th, .orig-grid .sheet td { white-space: pre-wrap; min-width: 48px; }
+.orig-grid .sheet td { max-width: 320px; }
+.orig-word, .orig-slides { overflow: auto; }
+.orig-word section.docx { padding: 0 !important; box-shadow: none !important; margin: 0 !important; }
+.orig-text { margin: 0; white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, monospace; }

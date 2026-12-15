@@ -8,12 +8,13 @@ import {
   useFrontendTool,
   useHumanInTheLoop,
   useConfigureSuggestions,
+  useAgent,
   ToolCallStatus,
 } from '@copilotkit/react-core/v2'
 import '@copilotkit/react-core/v2/styles.css'
 import './chat.css'
-import { api, type Brief, type PrefRow } from './api.ts'
-import { Chip } from './ui.tsx'
+import { api, type Brief, type PrefRow, type Source } from './api.ts'
+import { Chip, Src } from './ui.tsx'
 
 const BLOCK: Record<string, string> = { groups: 'Buying groups', terms: 'Deal Desk terms', team: 'Team' }
 
@@ -41,20 +42,37 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
   useAgentContext({ description: 'The full RFP package text; each chunk is headed by its source location in [brackets]', value: pkg })
   useAgentContext({ description: 'Preferences saved so far (proposal_id null = every brief)', value: prefs as any })
 
-  useConfigureSuggestions({
-    available: 'before-first-message',
-    suggestions: ['What could knock us out?', 'What changed in the addendum?', 'Put Deal Desk terms above buying groups'].map((m) => ({ title: m, message: m })),
-  })
+  // Chips learn quietly from what he asks (chips only; brief changes still need Approve).
+  const [chips, setChips] = useState<{ suggestions: string[]; learned: number } | null>(null)
+  const loadChips = useCallback(() => void api.chipSuggestions(proposalId).then(setChips).catch(() => {}), [proposalId])
+  useEffect(loadChips, [loadChips])
+  const { agent } = useAgent()
+  useEffect(() => {
+    const sub = agent.subscribe({
+      onNewMessage: ({ message }: any) => {
+        if (message.role === 'user' && typeof message.content === 'string') void api.logChat(proposalId, message.content).catch(() => {})
+      },
+    })
+    return () => sub.unsubscribe()
+  }, [agent, proposalId])
+  useConfigureSuggestions(
+    {
+      available: 'before-first-message',
+      suggestions: (chips?.suggestions ?? []).map((m) => ({ title: m, message: m })),
+    },
+    [chips?.suggestions.join('|')],
+  )
 
   useFrontendTool({
     name: 'show_cards',
-    description: 'Show facts from the brief or package as cards, each with its source location.',
+    description: 'Show facts from the brief or package as cards, each with its source location and the exact words that support it. He taps the source to open the original file at that place, so the quote must be copied character for character from the package.',
     parameters: z.object({
       cards: z.array(
         z.object({
           title: z.string().describe('Short headline of the fact'),
           detail: z.string().describe('One or two sentences'),
           source: z.string().describe('Source location exactly as the context writes it, e.g. "RFP §5.1"'),
+          quote: z.string().describe('The exact words from the package at that location that support the fact, copied verbatim (one sentence or table row, no ellipsis)'),
           badge: z.string().optional().describe("Optional short label, e.g. the buyer's priority label exactly as written"),
         }),
       ),
@@ -99,6 +117,12 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
             <span className="card-title grow">Ask your brief</span>
             <span className="muted small">Changes need your OK</span>
           </div>
+          {!!chips?.learned && (
+            <div className="row muted small">
+              <span className="grow">Starter chips: based on what you ask most</span>
+              <button type="button" className="btn" onClick={() => api.clearChat().then(loadChips)}>Clear history</button>
+            </div>
+          )}
           <div className="chat-box">
             <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask, or tell the brief what to change…' }} />
           </div>
@@ -110,8 +134,8 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
 }
 
 // ---------- tool cards ----------
-type Card = { title: string; detail: string; source: string; badge?: string }
-function Cards({ args }: { args: Partial<{ cards: Card[] }> }) {
+type Card = { title: string; detail: string; source: string; quote?: string; badge?: string }
+function Cards({ args, status }: { args: Partial<{ cards: Card[] }>; status: ToolCallStatus }) {
   return (
     <div className="stack tool-cards">
       {(args.cards ?? []).map((c, i) => (
@@ -119,11 +143,25 @@ function Cards({ args }: { args: Partial<{ cards: Card[] }> }) {
           {c?.badge && <Chip>{c.badge}</Chip>}
           <div className="card-title">{c?.title}</div>
           <div>{c?.detail}</div>
-          <div className="muted small">{c?.source}</div>
+          {status === ToolCallStatus.InProgress || !c?.source ? <div className="muted small">{c?.source}</div> : <CardSource card={c} />}
         </div>
       ))}
     </div>
   )
+}
+
+/** The card's citation, checked against the package, as the same source chip the brief uses (opens the original). */
+function CardSource({ card }: { card: Card }) {
+  const { proposalId } = useContext(Ctx)
+  const [src, setSrc] = useState<Source | null>(null)
+  useEffect(() => {
+    if (!card.quote) return setSrc({ where: card.source, quote: '(the chat gave no quote)', ok: false, pid: proposalId })
+    api.cite(proposalId, card.source, card.quote).then(
+      (s) => setSrc({ ...s, chat: { title: card.title, detail: card.detail } }),
+      () => setSrc(null),
+    )
+  }, [proposalId, card.source, card.quote])
+  return src ? <Src src={[src]} /> : <div className="muted small">{card.source}</div>
 }
 
 function Draft({ args }: { args: Partial<{ to: string; subject: string; body: string }> }) {

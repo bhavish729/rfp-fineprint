@@ -6,7 +6,8 @@ import ExcelJS from 'exceljs'
 import { extractText } from 'unpdf'
 import { basename, extname } from 'node:path'
 
-export type Upload = { name: string; bytes: Uint8Array }
+/** `folder`: where the file sat inside an uploaded zip, e.g. "Legal/Attachments"; empty for a file uploaded on its own. */
+export type Upload = { name: string; bytes: Uint8Array; folder?: string }
 export type Chunk = { loc: string; text: string }
 export type Requirement = { id: string; area: string; text: string; priority: string; chunk: number }
 export type Role = 'main' | 'addendum' | 'requirements' | 'pricing' | 'other'
@@ -31,12 +32,17 @@ const KINDS: Record<string, Kind> = {
 }
 export const ACCEPTED = 'Word .docx, Excel .xlsx, PowerPoint .pptx, PDF, Markdown .md, text .txt, CSV, or a .zip of them'
 
-/** Flattens zips and drops junk. Names are reduced to their basename, so a zip entry cannot point outside the upload folder. */
+/**
+ * Flattens zips and drops junk. Names are reduced to their basename and the zip's folders are kept apart in `folder`,
+ * with "." and ".." dropped, so they are only shown, never used as a disk path.
+ */
 export function expandUploads(uploads: Upload[], depth = 0): { files: Upload[]; skipped: string[] } {
   const files: Upload[] = []
   const skipped: string[] = []
   for (const u of uploads) {
-    const name = basename(u.name.replaceAll('\\', '/'))
+    const parts = u.name.replaceAll('\\', '/').split('/').filter((s) => s && s !== '.' && s !== '..')
+    const name = basename(parts.pop() ?? '')
+    const folder = parts.join('/')
     const ext = extname(name).toLowerCase()
     if (u.name.includes('__MACOSX/') || name.startsWith('.') || name.startsWith('~$')) continue
     if (u.bytes.length > MAX_BYTES) skipped.push(`${name} (over 30 MB)`)
@@ -48,7 +54,7 @@ export function expandUploads(uploads: Upload[], depth = 0): { files: Upload[]; 
       const r = expandUploads(Object.entries(inner).map(([n, bytes]) => ({ name: n, bytes })), 1)
       files.push(...r.files)
       skipped.push(...r.skipped)
-    } else if (KINDS[ext]) files.push({ name, bytes: u.bytes })
+    } else if (KINDS[ext]) files.push({ name, bytes: u.bytes, folder })
     else if (['.doc', '.xls', '.ppt'].includes(ext)) skipped.push(`${name} (old Office format: save it as ${ext}x and upload again)`)
     else skipped.push(`${name} (not read; we read ${ACCEPTED})`)
   }
@@ -186,14 +192,20 @@ export async function parseXlsx(bytes: Uint8Array) {
 
 // ---------- CSV ----------
 export function parseCsv(bytes: Uint8Array) {
-  const text = decode(bytes)
   const chunks: Chunk[] = []
   const requirements: Requirement[] = []
   const add = rowReader('', chunks, requirements)
+  csvRows(bytes).forEach((cells, i) => add(i + 1, cells))
+  return { chunks, requirements }
+}
+
+/** A CSV file's rows, cells trimmed; rows[n-1] is the row cited as "row n". Shared by parsing and the source viewer. */
+export function csvRows(bytes: Uint8Array): string[][] {
+  const text = decode(bytes)
+  const rows: string[][] = []
   let row: string[] = ['']
   let quoted = false
-  let n = 1
-  const end = () => (add(n++, row.map((c) => c.trim())), (row = ['']))
+  const end = () => (rows.push(row.map((c) => c.trim())), (row = ['']))
   for (let i = 0; i < text.length; i++) {
     const ch = text[i]
     if (quoted) {
@@ -206,7 +218,7 @@ export function parseCsv(bytes: Uint8Array) {
     else if (ch !== '\r') row[row.length - 1] += ch
   }
   if (row.length > 1 || row[0]) end()
-  return { chunks, requirements }
+  return rows
 }
 
 // ---------- PowerPoint ----------

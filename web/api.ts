@@ -3,9 +3,18 @@ import type { Brief } from '../server/brief.ts'
 import type { Dashboard } from '../server/dashboard.ts'
 export type { Brief, Dashboard }
 
-export type Source = { where: string; quote: string; ok: boolean; ref?: string; pid?: number }
+/** `chat`: set when the citation came from a chat answer, not a stored fact (its feedback records the answer). */
+export type Source = { where: string; quote: string; ok: boolean; ref?: string; pid?: number; chat?: { title: string; detail: string } }
 /** The original around a source's address, from the stored chunks. `focus` is the cited chunk. */
-export type SourceView = { file: { name: string; label: string; kind: string }; mode: 'table' | 'doc'; focus: string; where: string; chunks: { ref: string; loc: string; text: string }[] }
+export type SourceView = {
+  file: { id: number; name: string; label: string; kind: string; folder: string; size: number | null }
+  package: { id: number; name: string; folder: string; kind: string; label: string }[] // every file, with its folder in the uploaded zip
+  mode: 'table' | 'doc'
+  focus: string
+  where: string
+  chunks: { ref: string; loc: string; text: string }[] // the stored text around the address; shown if the original cannot be
+}
+export type Sheet = { name: string; rows: string[][] } // rows[n-1] is row n, empty cells kept
 export type Verdict = 'correct' | 'wrong_value' | 'wrong_place' | 'missing'
 export type Step = { title: string; state: 'todo' | 'running' | 'done' | 'flag' | 'error'; result: string }
 export type Proposal = {
@@ -55,9 +64,18 @@ export const api = {
   packageText: (id: number) => fetch(`/api/proposals/${id}/package`).then((r) => r.text()),
   prefs: (proposalId: number) => j<PrefRow[]>(fetch(`/api/preferences?proposal=${proposalId}`)),
   savePref: (p: { proposal_id: number | null; origin?: number; key: PrefKey; value: unknown }) => j<{ id: number }>(fetch('/api/preferences', json('POST', p))),
+  /** The original uploaded file, as is. */
+  rawUrl: (pid: number, fileId: number) => `/api/proposals/${pid}/files/${fileId}/raw`,
+  grid: (pid: number, fileId: number) => j<Sheet[]>(fetch(`/api/proposals/${pid}/files/${fileId}/grid`)),
+  /** A citation the chat wrote, checked against the package. No `ref` back = not found anywhere. */
+  cite: (pid: number, where: string, quote: string) =>
+    j<Source>(fetch(`/api/proposals/${pid}/cite?where=${encodeURIComponent(where)}&quote=${encodeURIComponent(quote)}`)),
   source: (pid: number, ref: string) => j<SourceView>(fetch(`/api/proposals/${pid}/source/${encodeURIComponent(ref)}`)),
   /** One tap of feedback on a fact's source; `note` is required for 'missing'. */
-  feedback: (pid: number, f: { ref: string; quote: string; verdict: Verdict; right_locator?: string; note?: string }) =>
+  feedback: (pid: number, f: { ref: string; quote: string; verdict: Verdict; right_locator?: string; note?: string; chat?: Source['chat'] }) =>
     j<{ id: number }>(fetch(`/api/proposals/${pid}/feedback`, json('POST', f))),
+  chipSuggestions: (proposal?: number) => j<{ suggestions: string[]; learned: number }>(fetch('/api/chat-suggestions' + (proposal ? `?proposal=${proposal}` : ''))),
+  logChat: (proposal_id: number, text: string) => j<{ stored: boolean }>(fetch('/api/chat-suggestions', json('POST', { proposal_id, text }))),
+  clearChat: () => j<{ ok: true }>(fetch('/api/chat-suggestions', { method: 'DELETE' })),
   undoPref: (id: number) => j<{ ok: true }>(fetch(`/api/preferences/${id}`, { method: 'DELETE' })),
 }

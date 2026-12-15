@@ -63,3 +63,41 @@ test('findQuote matches the way verify() does and maps back to raw text', () => 
   assert.equal(findQuote('the “vendor’s” plan', '"vendor\'s"')?.join(), '4,14')
   assert.equal(findQuote(t, 'not here'), null)
 })
+
+test('quoteRanges finds a quote across split pieces and table cells', async () => {
+  const { quoteRanges } = await import('../web/quote.ts')
+  // a Word run split mid-word, then a table row whose chunk text joined the cells with " | "
+  assert.deepEqual(quoteRanges(['Acme’s agree', 'ment expires', ' soon'], "Acme's agreement expires"), [[0, 0, 12], [1, 0, 12]])
+  assert.deepEqual(quoteRanges(['Proposals due', 'December 4, 2026'], 'Proposals due | December 4'), [[0, 0, 13], [1, 0, 10]])
+  assert.deepEqual(quoteRanges(['abc', 'xyz'], 'nothing here'), [])
+  assert.deepEqual(quoteRanges(['due here', 'due there'], 'due', 1), [[1, 0, 3]]) // search starts at the given piece
+})
+
+test('cite: a chat citation is checked against the package', async () => {
+  const cite = async (where: string, quote: string) => (await source.request(`/api/proposals/1/cite?where=${encodeURIComponent(where)}&quote=${encodeURIComponent(quote)}`)).json()
+  assert.deepEqual(await cite('App B · Tech · row 2', 'SSO via SAML'), { where: 'App B · Tech · row 2', quote: 'SSO via SAML', ok: true, ref: 'c5', pid: 1 })
+  assert.equal((await cite('RFP §5.2', 'SSO via SAML')).where, 'App B · Tech · row 2') // wrong place, real quote: the real place
+  const wrong = await cite('RFP §5.2', 'a sentence nobody wrote')
+  assert.deepEqual([wrong.ok, wrong.ref], [false, 'c3']) // the place exists, the quote is not there
+  assert.equal((await cite('RFP §9.9', 'made up')).ref, undefined) // nowhere: no address to open
+})
+
+test('feedback on a chat answer is stored against the chunk it cited', async () => {
+  const chat = { title: 'SSO', detail: 'SAML is required' }
+  assert.equal((await post({ ref: 'c5', quote: 'SSO via SAML', verdict: 'wrong_value', chat })).status, 200)
+  assert.equal((await post({ ref: 'nope', quote: 'x', verdict: 'correct', chat })).status, 400) // must point at a real chunk
+  const rows = await (await source.request('/api/feedback/export?proposal=1')).json()
+  const last = rows.at(-1)
+  assert.deepEqual([last.kind, last.fact.title, last.ok, last.fact_id], ['chat', 'SSO', true, null])
+})
+
+test('grid: a CSV comes back as one sheet with its rows as the parser numbers them', async () => {
+  const { writeFileSync } = await import('node:fs')
+  const path = join(process.env.DATA_DIR!, 'r.csv')
+  writeFileSync(path, 'ID,Requirement\nA-1,"Must, really"\n')
+  run("INSERT INTO files (id, proposal_id, name, path, kind, label) VALUES (3, 1, 'r.csv', ?, 'csv', 'Reqs')", path)
+  const g = await (await source.request('/api/proposals/1/files/3/grid')).json()
+  assert.deepEqual(g, [{ name: '', rows: [['ID', 'Requirement'], ['A-1', 'Must, really']] }])
+  assert.equal((await source.request('/api/proposals/1/files/3/raw')).status, 200)
+  assert.equal((await source.request('/api/proposals/2/files/3/raw')).status, 404) // never another proposal's file
+})

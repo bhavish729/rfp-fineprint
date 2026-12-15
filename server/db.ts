@@ -23,6 +23,13 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS preferences (
     id INTEGER PRIMARY KEY, proposal_id INTEGER, key TEXT NOT NULL, value TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  -- Daniel's own chat messages, local only; they only ever reorder the starter chips
+  CREATE TABLE IF NOT EXISTS chat_log (
+    id INTEGER PRIMARY KEY, proposal_id INTEGER, text TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+  -- the "deriver" output: one observation per (question topic, proposal) with a count and last-seen
+  CREATE TABLE IF NOT EXISTS chat_obs (
+    key TEXT NOT NULL, proposal_id INTEGER NOT NULL, text TEXT NOT NULL, count INTEGER NOT NULL, last_id INTEGER NOT NULL,
+    PRIMARY KEY (key, proposal_id));
   CREATE TABLE IF NOT EXISTS tasks (
     proposal_id INTEGER NOT NULL, key TEXT NOT NULL, done INTEGER NOT NULL, PRIMARY KEY (proposal_id, key));
 `)
@@ -60,6 +67,9 @@ export const DEFAULTS: Prefs = {
 
 // older databases lack `origin`: the proposal Daniel was looking at when he said it
 if (!all<{ name: string }>('PRAGMA table_info(preferences)').some((c) => c.name === 'origin')) db.exec('ALTER TABLE preferences ADD COLUMN origin INTEGER')
+
+// where each file sat in the uploaded zip, so the source viewer can show the package's own folders
+if (!all<{ name: string }>('PRAGMA table_info(files)').some((c) => c.name === 'folder')) db.exec("ALTER TABLE files ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
 
 export type PrefRow = { id: number; proposal_id: number | null; key: keyof Prefs; value: any; origin: number | null; created_at: string; from_name: string | null }
 
@@ -104,3 +114,40 @@ export function savePref(proposalId: number | null, key: keyof Prefs, value: unk
   if (key === 'as_of' && value === null) return 0 // "Today" clears the demo clock instead of storing a null
   return Number(run('INSERT INTO preferences (proposal_id, key, value, origin) VALUES (?, ?, ?, ?)', proposalId, key, JSON.stringify(value), origin).lastInsertRowid)
 }
+
+// ---- implicit learning for the suggestion chips only (never touches the brief) ----
+export const STARTERS = ['What could knock us out?', 'What changed in the addendum?', 'Put Deal Desk terms above buying groups']
+const MAX_LEN = 200
+const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
+
+/** Step 1, store: peer = Daniel, session = the proposal. Then derive. Skips very short or tool-ish text. */
+export function logChat(proposalId: number | null, text: string): boolean {
+  const t = text.trim().slice(0, MAX_LEN)
+  if (t.length < 12 || norm(t).split(' ').length < 3 || /^[{[<]/.test(t)) return false
+  const { lastInsertRowid } = run('INSERT INTO chat_log (proposal_id, text) VALUES (?, ?)', proposalId, t)
+  derive(proposalId ?? 0, t, Number(lastInsertRowid))
+  return true
+}
+
+/** Step 2, deriver: message -> observation (normalised topic, count, last seen). Dumb on purpose; a model-based deriver can replace this one function. */
+function derive(proposalId: number, text: string, msgId: number) {
+  run(
+    `INSERT INTO chat_obs (key, proposal_id, text, count, last_id) VALUES (?, ?, ?, 1, ?)
+     ON CONFLICT (key, proposal_id) DO UPDATE SET count = count + 1, last_id = excluded.last_id, text = excluded.text`,
+    norm(text), proposalId, text, msgId,
+  )
+}
+
+/** Step 3, query ("what should I suggest first?"): most asked, then asked on this proposal, then most recent; padded with the defaults up to n. */
+export function topSuggestions(n = 3, proposalId?: number): { suggestions: string[]; learned: number } {
+  const rows = all<{ text: string }>(
+    `SELECT (SELECT text FROM chat_obs o WHERE o.key = t.key ORDER BY last_id DESC LIMIT 1) AS text
+     FROM chat_obs t GROUP BY key
+     ORDER BY SUM(count) DESC, SUM(CASE WHEN proposal_id = ? THEN count ELSE 0 END) DESC, MAX(last_id) DESC LIMIT ?`,
+    proposalId ?? -1, n,
+  )
+  const learned = rows.map((r) => r.text)
+  const have = new Set(learned.map(norm))
+  return { suggestions: [...learned, ...STARTERS.filter((d) => !have.has(norm(d)))].slice(0, n), learned: learned.length }
+}
+export const clearChat = () => (run('DELETE FROM chat_log'), run('DELETE FROM chat_obs'))
