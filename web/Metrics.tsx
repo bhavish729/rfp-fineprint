@@ -8,6 +8,8 @@ import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, XAxis, YAxis } from 'recharts'
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import './brief.css'
 import './tailwind.css'
@@ -61,6 +63,24 @@ const avg = (c: Corpus, k: 'P@3' | 'P@5', two = false) => {
   return f2(rs.reduce((s, r) => s + r[k], 0) / (rs.length || 1))
 }
 const both = (m: Metrics, f: (c: Corpus) => ReactNode) => m.corpora.map((c) => <div key={c.label}>{f(c)} <span className="text-muted-foreground text-xs">{c.label}</span></div>)
+
+const cfg = (...labels: string[]): ChartConfig => Object.fromEntries(labels.map((l, i) => [`s${i}`, { label: l, color: `var(--chart-${i + 1})` }]))
+/** One grouped-bar chart: rows are the x categories, each series is one corpus. */
+function Bars({ data, series, max, fmt, ref, h = 220 }: { data: Record<string, number | string>[]; series: string[]; max: number; fmt: (n: number) => string; ref?: { y: number; label: string }; h?: number }) {
+  return (
+    <ChartContainer config={cfg(...series)} className="w-full" style={{ height: h }}>
+      <BarChart data={data} margin={{ top: 18, right: 8, left: -12, bottom: 0 }}>
+        <CartesianGrid vertical={false} />
+        <XAxis dataKey="x" tickLine={false} axisLine={false} />
+        <YAxis domain={[0, max]} tickLine={false} axisLine={false} width={44} tickFormatter={fmt} />
+        <ChartTooltip content={<ChartTooltipContent formatter={(v, name) => <span>{name}: <b>{fmt(Number(v))}</b></span>} />} />
+        <ChartLegend content={<ChartLegendContent />} />
+        {ref && <ReferenceLine y={ref.y} stroke="#d97706" strokeDasharray="4 4" label={{ value: ref.label, position: 'insideTopRight', fontSize: 11, fill: '#92400e' }} />}
+        {series.map((_, i) => <Bar key={i} dataKey={`s${i}`} fill={`var(--color-s${i})`} radius={4}><LabelList dataKey={`s${i}`} position="top" fontSize={11} formatter={(v) => fmt(Number(v))} /></Bar>)}
+      </BarChart>
+    </ChartContainer>
+  )
+}
 
 const T = {
   quotes: { what: 'Every fact in the brief carries a quote from the source file. This is the share of those quotes that really appear, word for word, at the address the brief cites.', how: 'Code (not Claude) searches the cited chunk for the quote. Quotes found divided by quotes checked.', good: '100%. Anything below it is shown to the reader as "unverified", so a miss is visible but should be rare and investigated.' },
@@ -123,6 +143,13 @@ export default function MetricsPage() {
               </div>
 
               <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-1 text-sm font-semibold">Recall by cut-off k (checks whose gold chunk is in the top k, of {acme.recall.length}) <I label="Recall@k" info={T.recall} /></div>
+                <Bars series={m.corpora.map((c) => c.label)} max={acme.recall.length} fmt={(n) => String(n)}
+                  data={(['@1', '@3', '@5', '@10'] as const).map((k) => ({ x: 'top ' + k.slice(1), ...Object.fromEntries(m.corpora.map((c, i) => ['s' + i, c.recall.filter((r) => r[k]).length])) }))} />
+                <p className="text-muted-foreground text-xs">Top 1 shows 5 of 7 only because two checks need two chunks, which cannot both be rank 1. From the top 3 on, every check finds its chunk.</p>
+              </div>
+
+              <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-1 text-sm font-semibold">Context precision, the weak one <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800">Needs work</Badge><I label="Context precision" info={T.ctx} /></div>
                 <div className={grid}>
                   {acme.contextPrecision.map((p, i) => (
@@ -130,6 +157,8 @@ export default function MetricsPage() {
                       sub={<>{p.cited} of {p.sent} chunks cited{scale?.contextPrecision[i] && <span> · +1,000 pages: {f2(scale.contextPrecision[i].precision)}</span>}</>} />
                   ))}
                 </div>
+                <Bars series={m.corpora.map((c) => c.label)} max={1} fmt={f2} ref={{ y: 0.6, label: 'healthy: 0.6' }}
+                  data={acme.contextPrecision.map((p, i) => ({ x: p.name[0].toUpperCase() + p.name.slice(1), ...Object.fromEntries(m.corpora.map((c, j) => ['s' + j, c.contextPrecision[i].precision])) }))} />
                 <p className="text-muted-foreground text-xs">About two thirds of what Claude reads is never cited. Accuracy is fine; it costs tokens. Fix: send fewer chunks per part.</p>
               </div>
 
@@ -175,6 +204,8 @@ export default function MetricsPage() {
               <Stat label="Parse fidelity (Globex deck)" info={T.parse} value={m.parseFidelity ? f2(m.parseFidelity.meanJaccard) : 'n/a'}
                 sub={m.parseFidelity && `Slide text overlap, mean over ${m.parseFidelity.slides} slides (worst ${f2(m.parseFidelity.minJaccard)})`} />
             </div>
+            <Bars h={180} series={['Claude cost per package']} max={0.35} fmt={money}
+              data={[['v1 (whole package)', m.v1?.cost], ['RAG, Acme', acme?.cost], ['RAG, +1,000 pages', scale?.cost]].filter((r) => r[1] != null).map(([x, v]) => ({ x: x as string, s0: v as number }))} />
           </Section>
         )}
       </main>

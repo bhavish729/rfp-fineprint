@@ -15,7 +15,7 @@ const sum = (parts: any[] | undefined, k: string) => (parts ?? []).reduce((n, p)
 
 const checks = (t: string) => ({ passed: (t.match(/\| PASS \|/g) ?? []).length, total: (t.match(/\| (PASS|FAIL) \|/g) ?? []).length, conflict: /\(intent-to-bid year[^)]*\): yes/.test(t) })
 
-type Recall = { check: string; 'P@3': number; 'P@5': number; MRR: number; ranks: string; '@3': boolean; '@10': boolean }
+type Recall = { check: string; 'P@3': number; 'P@5': number; MRR: number; ranks: string; '@1': boolean; '@3': boolean; '@5': boolean; '@10': boolean }
 type Prec = { part: number; sent: number; cited: number; precision: number; name: string }
 const corpus = (label: string, r: any) => !r ? null : {
   label,

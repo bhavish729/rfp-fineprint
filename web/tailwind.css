@@ -16,6 +16,7 @@
   --muted: #f4f4f5; --muted-foreground: #71717a;
   --accent: #f4f4f5; --accent-foreground: #09090b;
   --destructive: #be123c;
+  --chart-1: #2563eb; --chart-2: #7c3aed; --chart-3: #d97706;
   --border: #e4e4e7; --input: #e4e4e7; --ring: #2563eb;
 }
 @theme inline {
@@ -27,6 +28,7 @@
   --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3);
   --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
   --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
 }

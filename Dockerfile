@@ -11,6 +11,6 @@ COPY server ./server
 COPY dist ./dist
 # Demo data built by `pnpm seed`: the container's disk does not survive sleep, so it always wakes with this.
 COPY seed ./data
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 RAG_OUT=/app/data/rag-out/
 EXPOSE 8787
 CMD ["node", "server/index.ts"]
