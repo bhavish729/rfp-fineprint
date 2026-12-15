@@ -310,7 +310,8 @@ export async function parsePackage(files: Upload[]): Promise<ParsedFile[]> {
 }
 
 /** Decides what each file is (main RFP, addendum, requirements, pricing) and gives it a short label for sources. */
-export function sortPackage(files: ParsedFile[]) {
+/** `preferMain`: in a big package the largest document may be reference material, so a file that says it is the RFP wins over size. */
+export function sortPackage(files: ParsedFile[], preferMain?: (name: string) => boolean) {
   const spaced = (f: ParsedFile) => f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ')
   const size = (f: ParsedFile) => f.chunks.reduce((n, c) => n + c.text.length, 0)
   for (const f of files) {
@@ -320,6 +321,7 @@ export function sortPackage(files: ParsedFile[]) {
     } else if (/addend|amendment/i.test(name + ' ' + (f.chunks[0]?.text.slice(0, 300) ?? ''))) f.role = 'addendum'
   }
   const docs = files.filter((f) => !tabular(f.kind) && f.role === 'other').sort((a, b) => size(b) - size(a))
+  if (preferMain) docs.sort((a, b) => Number(preferMain(spaced(b))) - Number(preferMain(spaced(a)))) // stable: size order within each group
   if (docs[0]) docs[0].role = 'main'
 
   const addenda = files.filter((f) => f.role === 'addendum')

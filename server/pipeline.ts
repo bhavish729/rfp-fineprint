@@ -196,7 +196,7 @@ export async function runPipeline(pid: number, ai = { extract, extractPart }) {
     if (large) {
       const r = await ragExtract(indexRows, `p${pid}`, prefsFor(pid).wording, ai.extractPart)
       x = r.x
-      retrieved = `retrieved ${r.sent} of ${n} chunks across 3 reads · `
+      retrieved = `retrieved ${r.sent} of ${n} chunks across 3 reads (${r.tokens.input} tokens in, ${r.tokens.output} out) · `
     } else
       x = fixture
         ? (await import('../fixtures/acme-extraction.ts')).build((label, loc) => refOf.get(`${label}|${loc}`) ?? '')

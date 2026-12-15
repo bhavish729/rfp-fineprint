@@ -109,3 +109,10 @@ test('a PDF or slides in a large package also need LLAMA_CLOUD_API_KEY; other fi
     delete process.env.RAG_URL
   }
 })
+
+test('in a large package the file that says it is the RFP is the main document, not just the biggest one', () => {
+  const doc = (name: string, n: number): any => ({ name, kind: 'text', role: 'other', label: '', tabs: [], requirements: [], chunks: [{ loc: 'l1', text: 'x'.repeat(n) }] })
+  const files = [doc('Reference_Volumes.txt', 900), doc('Acme_RFP_Main.docx', 100)]
+  rag.parseLargeSort(files)
+  assert.deepEqual(files.map((f) => f.role), ['other', 'main'])
+})

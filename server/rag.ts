@@ -44,9 +44,13 @@ export async function parseLarge(files: Upload[], parsed: ParsedFile[]): Promise
       console.error(`LlamaParse failed for ${f.name}, keeping the local reading: ${(e as Error).message}`)
     }
   }
-  for (const f of parsed) f.role = 'other' // roles depend on what each file now says
-  sortPackage(parsed)
+  parseLargeSort(parsed)
   return parsed
+}
+
+export function parseLargeSort(parsed: ParsedFile[]) {
+  for (const f of parsed) f.role = 'other' // roles depend on what each file now says
+  sortPackage(parsed, (name) => /\b(rfp|rfq|rfi|itt|tender|solicitation)\b|request for/i.test(name))
 }
 
 export type Row = { ref: string; label: string; loc: string; text: string; role: string }
@@ -94,12 +98,16 @@ export async function ragExtract(rows: Row[], proposal: string, wording: string[
   }
   const pinned = rows.filter((r) => r.role === 'addendum').slice(0, 40).map((r) => r.ref)
   const sent = new Set<string>()
+  const tokens = { input: 0, output: 0 }
   const outs = await Promise.all(TOPICS.map(async (t, part) => {
     const r = await post<{ results: { hits: { ref: string }[] }[] }>('/retrieve', { proposal, queries: t.queries, k: t.k, pool: 40 })
     const refs = new Set([...pinned, ...r.results.flatMap((q) => q.hits.map((h) => h.ref))])
     refs.forEach((x) => sent.add(x))
     const context = rows.filter((x) => refs.has(x.ref)).map((x) => `[${x.ref}] (${x.label}) ${x.loc}\n${x.text}`).join('\n\n')
-    return (await extractPart(part, context, wording)).out
+    const { out, usage } = await extractPart(part, context, wording)
+    tokens.input += usage.input
+    tokens.output += usage.output
+    return out
   }))
-  return { x: lift(Object.assign({}, ...outs)) as Extraction, sent: sent.size }
+  return { x: lift(Object.assign({}, ...outs)) as Extraction, sent: sent.size, tokens }
 }
