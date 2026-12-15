@@ -12,7 +12,7 @@ Built and tested on Node 26.7 (it uses Node's built-in SQLite and runs TypeScrip
 
 ## What leaves this machine
 
-Only calls to the Claude API: the package text when a brief is built, and the brief plus package text for each chat message. Files, the SQLite database (`data/`), the server and the UI are local. CopilotKit telemetry is switched off in `server/env.ts`.
+Normally only calls to the Claude API: the package text when a brief is built, and the brief plus package text for each chat message. The exception is a **large package** (more than about 150k tokens of text, around 600,000 characters; Acme is about 13k): there, each **PDF and PowerPoint file** is also sent to LlamaParse (LlamaIndex's cloud parser, `LLAMA_CLOUD_API_KEY`) to be read page by page, and Claude then sees only the chunks retrieval picks, not the whole package. Word, Excel, CSV and text files are always parsed here, and retrieval itself (embeddings, search) runs on this machine in the `rag/` sidecar. Small packages never use LlamaParse or the sidecar. Files, the SQLite database (`data/`), the server and the UI are local. CopilotKit telemetry is switched off in `server/env.ts`.
 
 ## How a fact gets into the brief
 
@@ -28,8 +28,16 @@ Only calls to the Claude API: the package text when a brief is built, and the br
 - `pnpm test`: parser, quote verification, addendum and conflict logic, time zones. No API key needed.
 - `pnpm check`: the five PRD checks against what the pipeline stored for the newest ready proposal.
 
+## Large packages (v2.2)
+
+Under about 150k tokens of package text (`RAG_GATE_TOKENS` to change it) one Claude call per part reads the whole package, as before. Above it, the pipeline indexes the chunks in a small Python service (`rag/`: LlamaIndex vector + keyword search, local embeddings, exact-ID lookup), retrieves per topic, and Claude reads only those chunks plus every addendum chunk. Quotes are still verified, addenda reconciled and cross-checks run exactly as before, and the `facts` are the same. The 50-file limit and 2,000,000-character limit apply only to the small path; uploads may hold up to 1,000 files.
+
+To use it: put `LLAMA_CLOUD_API_KEY` in `.env` (only needed when the package has a PDF or slides), run `pnpm rag` in a second terminal (needs [uv](https://docs.astral.sh/uv/); the first start downloads two small models), and set `RAG_URL=http://127.0.0.1:8765` (`RAG_PORT` changes the port). Without them a large package stops at the first step with a message saying what is missing. The hosted demo does not run the service, so it only reads small packages. Tested at 1,000 and 5,000 pages in `../rfp-rag`, not 100,000.
+
 ## Known limits
 
+- The size gate looks at the text the local parser finds. A package made mostly of scanned PDFs looks small to it, so it takes the standard path and the scans are not read.
+- A large package's index is rebuilt on every Run and kept only in the service's memory.
 - PDFs are cited by page, and scanned PDFs are not read (no OCR).
 - Knock-outs come from the Priority column of a requirements sheet. A package with no sheet (a deck or a document on its own) uses the pass-or-fail items the document states, each with a checked quote.
 - PowerPoint is cited by slide. A table on a slide is read row by row. Speaker notes and text inside pictures are not read.
