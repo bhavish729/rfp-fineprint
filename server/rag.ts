@@ -3,6 +3,7 @@
 import { extname } from 'node:path'
 import { sortPackage, type ParsedFile, type Upload } from './parse.ts'
 import { extractPart as claudePart, lift, type Extraction } from './extract.ts'
+import type { Lessons } from './lessons.ts'
 
 /** Above this many tokens of package text (about 4 characters each) the standard path would not fit one call, so retrieval is used. */
 export const GATE_TOKENS = Number(process.env.RAG_GATE_TOKENS) || 150_000
@@ -88,7 +89,7 @@ const TOPICS: { queries: string[]; k: number }[] = [
 ]
 
 /** Index the chunks, retrieve per topic (plus every addendum chunk: an addendum overrides everything), let Claude read each part. */
-export async function ragExtract(rows: Row[], proposal: string, wording: string[], extractPart: typeof claudePart = claudePart) {
+export async function ragExtract(rows: Row[], proposal: string, wording: string[], extractPart: typeof claudePart = claudePart, lessons: Lessons = { lines: [], hints: [] }) {
   await post('/index', { proposal, chunks: rows })
   for (;;) { // a 20k-chunk build outlives any single HTTP wait
     const s = await post<{ state: string; error?: string }>('/index_status', { proposal })
@@ -100,11 +101,11 @@ export async function ragExtract(rows: Row[], proposal: string, wording: string[
   const sent = new Set<string>()
   const tokens = { input: 0, output: 0 }
   const outs = await Promise.all(TOPICS.map(async (t, part) => {
-    const r = await post<{ results: { hits: { ref: string }[] }[] }>('/retrieve', { proposal, queries: t.queries, k: t.k, pool: 40 })
+    const r = await post<{ results: { hits: { ref: string }[] }[] }>('/retrieve', { proposal, queries: [...t.queries, ...lessons.hints], k: t.k, pool: 40 })
     const refs = new Set([...pinned, ...r.results.flatMap((q) => q.hits.map((h) => h.ref))])
     refs.forEach((x) => sent.add(x))
     const context = rows.filter((x) => refs.has(x.ref)).map((x) => `[${x.ref}] (${x.label}) ${x.loc}\n${x.text}`).join('\n\n')
-    const { out, usage } = await extractPart(part, context, wording)
+    const { out, usage } = await extractPart(part, context, wording, lessons.lines)
     tokens.input += usage.input
     tokens.output += usage.output
     return out

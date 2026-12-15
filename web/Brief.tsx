@@ -746,6 +746,12 @@ export default function BriefPage({ id }: { id: number }) {
                 ) : (
                   <Empty>Nothing yet. Tell the chat what to change and it will remember.</Empty>
                 )}
+                {b.lessons.length > 0 && (
+                  <div className="mt-2 text-xs text-muted-foreground">
+                    <b className="text-foreground">Read with {b.lessons.length} lesson{b.lessons.length === 1 ? '' : 's'} from your past corrections:</b>
+                    <ul className="list-disc pl-4">{b.lessons.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                  </div>
+                )}
               </Block>
               <Block id="sec-sources" title="Sources read" aside={<Button asChild variant="outline" size="sm"><a href={`#/proposals/${id}`}>RFP package</a></Button>}>
                 {b.files.map((f, i) => (

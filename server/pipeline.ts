@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { all, get, run, prefsFor, ownerOf, db } from './db.ts'
 import { parsePackage, tabular, ACCEPTED, MAX_FILES, type ParsedFile, type Requirement } from './parse.ts'
 import { extract, extractPart, type Extraction } from './extract.ts'
+import { lessonsFor } from './lessons.ts'
 import { GATE_TOKENS, tokensOf, ragProblem, parseLarge, ragExtract, type Row } from './rag.ts'
 
 export type Src = { ref: string; quote: string; ok?: boolean }
@@ -192,17 +193,19 @@ export async function runPipeline(pid: number, ai = { extract, extractPart }) {
     // EXTRACT_FIXTURE=1 swaps Claude for a hand-written reading of the Acme package (UI work with no key). The step says so.
     const fixture = !!process.env.EXTRACT_FIXTURE
     let retrieved = ''
+    const lessons = lessonsFor(ownerOf(pid)) // this AE's own corrections only
+    const applied = lessons.lines.length ? `Applied ${lessons.lines.length} lesson${lessons.lines.length === 1 ? '' : 's'} from your past corrections · ` : ''
     let x: Extraction
     if (large) {
-      const r = await ragExtract(indexRows, `p${pid}`, prefsFor(ownerOf(pid), pid).wording, ai.extractPart)
+      const r = await ragExtract(indexRows, `p${pid}`, prefsFor(ownerOf(pid), pid).wording, ai.extractPart, lessons)
       x = r.x
       retrieved = `retrieved ${r.sent} of ${n} chunks across 3 reads (${r.tokens.input} tokens in, ${r.tokens.output} out) · `
     } else
       x = fixture
         ? (await import('../fixtures/acme-extraction.ts')).build((label, loc) => refOf.get(`${label}|${loc}`) ?? '')
-        : await ai.extract(pkg, prefsFor(ownerOf(pid), pid).wording)
+        : await ai.extract(pkg, prefsFor(ownerOf(pid), pid).wording, lessons.lines)
     const tally = verify(x, chunkText)
-    done(2, `${fixture ? 'HAND-WRITTEN FIXTURE, not Claude · ' : ''}${retrieved}${x.milestones.length} dates, ${x.scoring.length} scoring weights, ${x.unusual_terms.length} terms, ${x.contacts.length} contacts, ${x.buying_groups.length} buying groups · ${tally.ok} of ${tally.total} quotes found in the source`,
+    done(2, `${applied}${fixture ? 'HAND-WRITTEN FIXTURE, not Claude · ' : ''}${retrieved}${x.milestones.length} dates, ${x.scoring.length} scoring weights, ${x.unusual_terms.length} terms, ${x.contacts.length} contacts, ${x.buying_groups.length} buying groups · ${tally.ok} of ${tally.total} quotes found in the source`,
       tally.ok === tally.total ? 'done' : 'flag')
     at = 3
 
@@ -218,6 +221,7 @@ export async function runPipeline(pid: number, ai = { extract, extractPart }) {
     at = 5
 
     for (const f of facts) run('INSERT INTO facts (proposal_id, kind, data) VALUES (?, ?, ?)', pid, f.kind, JSON.stringify(f.data))
+    if (lessons.lines.length) run('INSERT INTO facts (proposal_id, kind, data) VALUES (?, ?, ?)', pid, 'lessons', JSON.stringify({ lines: lessons.lines }))
     run('INSERT INTO facts (proposal_id, kind, data) VALUES (?, ?, ?)', pid, 'stats', JSON.stringify(tally))
     const buyer = x.buyer.name.trim()
     if (buyer) run('UPDATE proposals SET name = ? WHERE id = ?', buyer, pid)
