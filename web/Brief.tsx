@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, MessageCircle, TriangleAlert } from 'lucide-react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
-import { PREFS_CHANGED } from './Profile.tsx'
+import { LearnedList, PREFS_CHANGED } from './Profile.tsx'
 import { Logo } from './Dashboard.tsx'
 import { Avatar, Chip, Src, TopBar, type Tone } from './ui.tsx'
 import Chat, { SECTIONS, type Focus, type Section } from './Chat.tsx'
@@ -729,23 +729,7 @@ export default function BriefPage({ id }: { id: number }) {
                 ))}
               </Block>
               <Block id="sec-learned" title="Learned from you">
-                {b.learned.length ? (
-                  b.learned.map((l) => (
-                    <Row key={l.id}>
-                      <span className="min-w-0 flex-1">
-                        {l.what}
-                        {l.was && <span className="text-xs text-muted-foreground"> (was {l.was})</span>}
-                        <div className="text-xs text-muted-foreground">
-                          {l.carried ? `Carried over from ${l.from ?? 'another brief'}` : l.from ? `You told me on ${l.from}` : 'You told me'} · {l.at} · {l.scope}
-                          {l.wording && ' · applies when this package is read again'}
-                        </div>
-                      </span>
-                      <Button variant="outline" size="sm" onClick={() => api.undoPref(l.id).then(reload)}>Undo</Button>
-                    </Row>
-                  ))
-                ) : (
-                  <Empty>Nothing yet. Tell the chat what to change and it will remember.</Empty>
-                )}
+                <LearnedList items={b.learned} undo={(lid) => api.undoPref(lid).then(reload)} empty="Nothing yet. Tell the chat what to change and it will remember." />
               </Block>
               <Block id="sec-sources" title="Sources read" aside={<Button asChild variant="outline" size="sm"><a href={`#/proposals/${id}`}>RFP package</a></Button>}>
                 {b.files.map((f, i) => (

@@ -62,17 +62,24 @@ function learned(uid: number, pid: number) {
     .filter((r) => r.key !== 'as_of')
     .map((r) => {
       const v = r.value
-      let what: string, was: string | null = null
+      let what: string, short: string, was: string | null = null
       if (r.key === 'contact_map') {
         const [topic, who] = Object.entries(v as Record<string, string>)[0]
         what = `${topic} questions go to ${who}`
+        short = `${topic} → ${who}`
         was = DEFAULTS.contact_map[topic] ?? 'Unassigned'
-      } else if (r.key === 'deal_order') (what = `Deal plan order: ${order(v)}`), (was = order(DEFAULTS.deal_order))
-      else if (r.key === 'wording') what = `Wording: ${v}`
-      else (what = `${r.key === 'tz_ae' ? 'Your' : "Client's"} time zone: ${label(v)}`), (was = label(r.key === 'tz_ae' ? userById(uid)?.tz ?? DEFAULTS.tz_ae : (DEFAULTS[r.key] as string)))
+      } else if (r.key === 'deal_order') (what = `Deal plan order: ${order(v)}`), (short = order(v)), (was = order(DEFAULTS.deal_order))
+      else if (r.key === 'wording') (what = `Wording: ${v}`), (short = String(v).replace(/\s*->\s*/, ' → '))
+      else {
+        what = `${r.key === 'tz_ae' ? 'Your' : "Client's"} time zone: ${label(v)}`
+        short = `${r.key === 'tz_ae' ? 'You' : 'Client'}: ${label(v)}`
+        was = label(r.key === 'tz_ae' ? userById(uid)?.tz ?? DEFAULTS.tz_ae : (DEFAULTS[r.key] as string))
+      }
       return {
         id: r.id,
+        key: r.key,
         what,
+        short, // one line for the profile and the Learned card: "Security → Priya Nair"
         was,
         wording: r.key === 'wording' && !swap(v), // takes effect when the package is read again, not on this render
         scope: r.proposal_id == null ? 'every brief' : 'this brief only',
