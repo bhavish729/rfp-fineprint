@@ -26,6 +26,7 @@ const VIEWS = {
 } as const
 type View = keyof typeof VIEWS
 const BAR = ['bg-primary', 'bg-primary/80', 'bg-primary/60', 'bg-primary/45', 'bg-primary/30', 'bg-primary/20']
+const LOGO = ['bg-warning text-warning-foreground', 'bg-success text-success-foreground', 'bg-learned text-learned-foreground', 'bg-danger text-danger-foreground']
 const BAR_COLORS = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3']
 
 const days = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `${n} days`)
@@ -211,12 +212,12 @@ export default function BriefPage({ id }: { id: number }) {
   const later = b.deadlines.filter((d) => d.key !== hero?.key)
   const weekday = (d: { at: number; ae: string; client: string }) =>
     d.ae === d.client ? '' : new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: b.zones.ae.tz }).format(d.at) + ' '
-  const clashOf = (d: { name: string }, dark?: boolean) => {
+  const clashOf = (d: { name: string }) => {
     const f = clash(d)
     return f ? (
       <span className="flex flex-wrap items-center gap-x-2">
         <Chip tone="red">Documents disagree</Chip>
-        <Src src={f.src} className={dark ? 'text-inverse-muted' : undefined} />
+        <Src src={f.src} />
       </span>
     ) : null
   }
@@ -320,7 +321,9 @@ export default function BriefPage({ id }: { id: number }) {
         <main ref={main} className="@container min-w-0 p-4 pb-24 md:overflow-y-auto md:px-6 md:pt-0 md:pb-6">
           <div className="mx-auto flex max-w-[900px] flex-col gap-3">
             <header id="sec-buyer" className="flex flex-col md:pt-4">
-              <div className="flex flex-wrap items-baseline gap-x-3">
+              <div className="flex flex-wrap items-center gap-x-3">
+                {/* a monogram stands in for the buyer's logo: the RFP package carries no logo file */}
+                <span aria-hidden="true" className={cn('grid size-10 flex-none place-items-center rounded-xl text-lg font-bold', LOGO[buyer.length % LOGO.length])}>{buyer[0]}</span>
                 <h1 className="text-2xl leading-tight font-bold tracking-tight">{buyer}</h1>
                 {b.buyer?.rfp_reference && <span className="text-xs text-muted-foreground">{b.buyer.rfp_reference}</span>}
               </div>
@@ -344,7 +347,7 @@ export default function BriefPage({ id }: { id: number }) {
               {(Object.keys(VIEWS) as View[]).map((v) => (
                 <button key={v} type="button" aria-current={view === v ? 'page' : undefined} onClick={() => show(v)}
                   className={cn('min-h-11 flex-none rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150',
-                    view === v ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
+                    view === v ? 'bg-secondary text-foreground ring-1 ring-border' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
                   {VIEWS[v]}
                   {v === 'questions' && unassigned.length > 0 && <span className="ml-1.5 rounded-full bg-warning-strong px-1.5 text-xs font-bold text-foreground">{unassigned.length}</span>}
                 </button>
@@ -353,12 +356,12 @@ export default function BriefPage({ id }: { id: number }) {
 
             {/* ---------- at a glance: the 20% ---------- */}
             <div id="sec-top" {...pane('glance')}>
-              <section id="sec-dates" aria-labelledby="dates-h" className="rounded-2xl bg-inverse px-4 pt-1 pb-3 text-inverse-foreground @2xl:px-5">
+              <section id="sec-dates" aria-labelledby="dates-h" className="rounded-xl border bg-card px-4 pt-1 pb-3 @2xl:px-5">
                 <div className="flex items-center gap-2">
                   <h2 id="dates-h" className="flex-1 text-sm font-semibold">
-                    Key dates <span className="font-normal text-inverse-muted">· your time ({b.zones.ae.label}) first</span>
+                    Key dates <span className="font-normal text-muted-foreground">· your time ({b.zones.ae.label}) first</span>
                   </h2>
-                  <Button variant="ghost" size="sm" className="-mr-2 text-inverse-foreground hover:bg-white/15 hover:text-inverse-foreground" onClick={() => show('dates')}>
+                  <Button variant="ghost" size="sm" className="-mr-2" onClick={() => show('dates')}>
                     All dates <ArrowRight />
                   </Button>
                 </div>
@@ -366,41 +369,41 @@ export default function BriefPage({ id }: { id: number }) {
                   <div className="grid gap-x-8 gap-y-3 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
                     <div data-row className="flex flex-col gap-0.5">
                       <p className="flex items-baseline gap-2">
-                        <span className="text-5xl leading-none font-bold tracking-tight text-warning-strong tabular-nums">{hero.days}</span>
+                        <span className="text-5xl leading-none font-bold tracking-tight tabular-nums">{hero.days}</span>
                         <span className="text-base font-semibold">{hero.days === 0 ? 'days left: due today' : hero.days === 1 ? 'day left' : 'days left'}</span>
                       </p>
                       <b className="pt-1 text-base leading-snug">{hero.name}</b>
                       <span>{weekday(hero)}{hero.ae}{hero.ae !== hero.client && ` ${b.zones.ae.label}`}</span>
-                      {hero.ae !== hero.client && <span className="text-sm text-inverse-muted">{hero.client} {b.zones.client.label} for {buyer}</span>}
-                      {hero.moved_from && <span className="text-sm text-inverse-muted">Moved, was {hero.moved_from}</span>}
-                      {clashOf(hero, true)}
-                      <Src src={hero.src} className="text-inverse-muted" />
+                      {hero.ae !== hero.client && <span className="text-sm text-muted-foreground">{hero.client} {b.zones.client.label} for {buyer}</span>}
+                      {hero.moved_from && <span className="text-sm text-muted-foreground">Moved, was {hero.moved_from}</span>}
+                      {clashOf(hero)}
+                      <Src src={hero.src} />
                       <div className="flex flex-wrap items-center gap-3">
-                        {done(hero, 'text-inverse-foreground')}
+                        {done(hero, 'text-foreground')}
                         {b.contacts[0]?.email && (
-                          <a className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                          <a className={buttonVariants({ variant: 'outline', size: 'sm' })}
                             href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${hero.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}>Draft email</a>
                         )}
                       </div>
                     </div>
                     <ol className="flex flex-col text-sm">
                       {later.slice(0, 3).map((d) => (
-                        <li key={d.key} data-row className={cn('flex items-baseline gap-3 border-t border-white/15 py-1.5 @2xl:first:border-t-0', !d.vendor_action && 'text-inverse-muted')}>
+                        <li key={d.key} data-row className={cn('flex items-baseline gap-3 border-t py-1.5 @2xl:first:border-t-0', !d.vendor_action && 'text-muted-foreground')}>
                           <span className="w-10 flex-none text-right text-base font-bold tabular-nums">{d.days}<span className="text-xs font-normal">d</span></span>
                           <span className="flex min-w-0 flex-1 flex-col">
                             <span className="flex flex-wrap items-baseline gap-x-2">
                               <b className={cn('leading-snug', d.done && 'line-through')}>{d.name}</b>
-                              <Src src={d.src} className="text-inverse-muted" />
+                              <Src src={d.src} />
                             </span>
-                            <span className="text-inverse-muted">{when(d, b)}{d.moved_from && ` · moved, was ${d.moved_from}`}</span>
-                            {clashOf(d, true)}
+                            <span className="text-muted-foreground">{when(d, b)}{d.moved_from && ` · moved, was ${d.moved_from}`}</span>
+                            {clashOf(d)}
                           </span>
                         </li>
                       ))}
                     </ol>
                   </div>
                 ) : (
-                  <p className="text-inverse-muted">No upcoming dates as of {b.as_of}.</p>
+                  <p className="text-muted-foreground">No upcoming dates as of {b.as_of}.</p>
                 )}
               </section>
 
@@ -759,7 +762,7 @@ export default function BriefPage({ id }: { id: number }) {
       </div>
 
       {!chatOpen && !target && (
-        <Button className="chat-pane fixed right-4 bottom-4 z-30 h-14 rounded-full bg-background px-5 text-base text-foreground shadow-lg hover:bg-background/90 md:hidden" onClick={() => setChatOpen(true)}>
+        <Button variant="outline" className="fixed right-4 bottom-4 z-30 h-14 rounded-full bg-card px-5 text-base shadow-lg md:hidden" onClick={() => setChatOpen(true)}>
           <MessageCircle aria-hidden="true" className="size-5" /> Ask
         </Button>
       )}
@@ -767,9 +770,9 @@ export default function BriefPage({ id }: { id: number }) {
       {/* What the chat just pointed at: read out to screen readers; on a phone, a bar with the way back to the chat */}
       <div role="status" aria-live="polite" className={cn('fixed inset-x-0 bottom-0 z-30 md:sr-only', !target && 'sr-only')}>
         {target && (
-          <div className="m-3 flex items-center gap-2 rounded-xl bg-inverse px-4 py-1 text-inverse-foreground shadow-lg">
+          <div className="m-3 flex items-center gap-2 rounded-xl border bg-card px-4 py-1 shadow-lg">
             <span className="flex-1 text-sm">Showing in the brief: {target.label}</span>
-            <Button variant="secondary" size="sm" onClick={() => (setTarget(null), setChatOpen(true))}>Back to chat</Button>
+            <Button variant="outline" size="sm" onClick={() => (setTarget(null), setChatOpen(true))}>Back to chat</Button>
           </div>
         )}
       </div>

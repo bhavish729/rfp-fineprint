@@ -165,12 +165,12 @@ function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
 
   return (
     <Ctx.Provider value={{ proposalId, prefs, refresh, reload, focus }}>
-      <header className="flex flex-none items-center gap-3 px-4 pt-3 pb-2">
+      <header className="flex flex-none items-center gap-3 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 className="text-base leading-tight font-semibold">Ask about {brief.buyer?.name ?? 'this RFP'}</h2>
           <p className="text-xs text-muted-foreground">Everything else in the package, with sources. Changes need your OK.</p>
         </div>
-        <Button variant="secondary" size="sm" className="md:hidden" onClick={onClose}>Back to brief</Button>
+        <Button variant="outline" size="sm" className="md:hidden" onClick={onClose}>Back to brief</Button>
       </header>
       {!!chips?.learned && agent.messages.length === 0 && (
         <div className="flex flex-none items-center gap-2 px-4 text-xs text-muted-foreground">
@@ -192,7 +192,7 @@ function Cards({ args, status }: { args: Partial<{ cards: Card[] }>; status: Too
   return (
     <div className="my-1.5 flex flex-col gap-2">
       {(args.cards ?? []).map((c, i) => (
-        <Card className="paper items-start gap-1 px-3 py-2.5 shadow-none" key={i}>
+        <Card className="items-start gap-1 px-3 py-2.5 shadow-none" key={i}>
           {c?.badge && <Chip>{c.badge}</Chip>}
           <div className="font-semibold">{c?.title}</div>
           <div>{c?.detail}</div>
@@ -232,7 +232,7 @@ function Draft({ args }: { args: Partial<{ to: string; subject: string; body: st
   const { to = '', subject = '', body = '' } = args
   const mailto = `mailto:${encodeURIComponent(to.includes('@') ? to : '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   return (
-    <Card className="paper my-1.5 gap-2 px-3 py-3 shadow-none">
+    <Card className="my-1.5 gap-2 px-3 py-3 shadow-none">
       <div className="text-xs text-muted-foreground">Draft, not sent · To: {to}</div>
       <div className="font-semibold">{subject}</div>
       <div className="whitespace-pre-wrap">{body}</div>
@@ -320,7 +320,7 @@ function Suggestion(p: SuggestionProps) {
   }
 
   return (
-    <Card className="paper my-1.5 gap-2 border-learned-foreground/30 bg-learned px-3 py-3 shadow-none">
+    <Card className="my-1.5 gap-2 border-learned-foreground/30 bg-learned px-3 py-3 shadow-none">
       <div className="font-semibold">Suggested change to the brief</div>
       <div>{p.args.summary}</div>
       <div className="font-semibold">{plain(p.args)}</div>
