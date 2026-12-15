@@ -179,7 +179,7 @@ export async function runPipeline(pid: number) {
     const fixture = !!process.env.EXTRACT_FIXTURE
     const x = fixture
       ? (await import('../fixtures/acme-extraction.ts')).build((label, loc) => refOf.get(`${label}|${loc}`) ?? '')
-      : await extract(pkg, prefsFor(null).wording)
+      : await extract(pkg, prefsFor(pid).wording)
     const tally = verify(x, chunkText)
     done(2, `${fixture ? 'HAND-WRITTEN FIXTURE, not Claude · ' : ''}${x.milestones.length} dates, ${x.scoring.length} scoring weights, ${x.unusual_terms.length} terms, ${x.contacts.length} contacts, ${x.buying_groups.length} buying groups · ${tally.ok} of ${tally.total} quotes found in the source`,
       tally.ok === tally.total ? 'done' : 'flag')

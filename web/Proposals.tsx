@@ -68,7 +68,7 @@ export default function Proposals({ openId }: { openId?: number }) {
   return (
     <>
       <TopBar>
-        <span className="muted">Proposals</span>
+        <a className="muted" href="#/">All deals</a>
         <span className="grow" />
         <span className="muted small">Daniel Ortiz</span>
       </TopBar>
@@ -76,7 +76,7 @@ export default function Proposals({ openId }: { openId?: number }) {
         <aside aria-label="Proposals" className="card pr-list">
           <div className="row pr-head">
             <span className="card-title grow">Proposals</span>
-            <a className="btn dark" href="#/">+ New</a>
+            <a className="btn dark" href="#/new">+ New</a>
           </div>
           {list.map((p) => (
             <a key={p.id} href={`#/proposals/${p.id}`} className="pr-item" aria-current={p.id === openId ? 'page' : undefined}>
@@ -116,7 +116,7 @@ export default function Proposals({ openId }: { openId?: number }) {
               {alert}
             </>
           ) : missing ? (
-            <p>That proposal was not found. <a href="#/">Back to proposals</a></p>
+            <p>That proposal was not found. <a href="#/">Back to all deals</a></p>
           ) : open && (
             <>
               <h1>{open.name}</h1>

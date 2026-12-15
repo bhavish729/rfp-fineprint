@@ -10,10 +10,13 @@ import { createCopilotEndpoint } from '@copilotkit/runtime/v2/hono'
 import { z } from 'zod'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { extname } from 'node:path'
-import { all, get, run, DATA_DIR, DEAL_BLOCKS } from './db.ts'
+import { all, get, run, savePref, effective, DATA_DIR, DEAL_BLOCKS } from './db.ts'
 import { expandUploads, tabular, ACCEPTED, type Upload } from './parse.ts'
 import { runPipeline, proposalRow } from './pipeline.ts'
 import { buildBrief } from './brief.ts'
+import { dashboard } from './dashboard.ts'
+import { source } from './source.ts'
+import { metricsRoute } from './metrics.ts'
 import { MODEL } from './extract.ts'
 
 const app = new Hono()
@@ -99,6 +102,13 @@ const summary = (p: NonNullable<ReturnType<typeof proposalRow>>) => {
   return { id: p.id, name: p.name, rfp, status: p.status, error: p.error, steps: JSON.parse(p.steps), skipped: JSON.parse(p.skipped), files, next: brief?.next_deadline ?? null }
 }
 
+// Home screen. `pending` = proposals still being read or failed, so an upload shows up here straight away.
+app.get('/api/dashboard', (c) =>
+  c.json({
+    ...dashboard(all<{ id: number; name: string }>("SELECT id, name FROM proposals WHERE status = 'ready' ORDER BY id").map((p) => ({ ...p, brief: buildBrief(p.id) }))),
+    pending: all<{ id: number; name: string; status: string; error: string | null }>("SELECT id, name, status, error FROM proposals WHERE status != 'ready' ORDER BY id DESC"),
+  }))
+
 app.get('/api/proposals', (c) => c.json(all<{ id: number }>('SELECT id FROM proposals ORDER BY id DESC').map((r) => summary(proposalRow(r.id)!))))
 
 app.get('/api/proposals/:id', (c) => {
@@ -151,9 +161,7 @@ const Pref = z.discriminatedUnion('key', [
 
 app.get('/api/preferences', (c) => {
   const pid = Number(c.req.query('proposal')) || null
-  const rows = all<{ id: number; proposal_id: number | null; key: string; value: string }>(
-    'SELECT id, proposal_id, key, value FROM preferences WHERE proposal_id IS NULL OR proposal_id = ? ORDER BY id', pid)
-  return c.json(rows.map((r) => ({ ...r, value: JSON.parse(r.value) })))
+  return c.json(effective(pid).map(({ id, proposal_id, key, value }) => ({ id, proposal_id, key, value })))
 })
 
 app.post('/api/preferences', async (c) => {
@@ -161,8 +169,8 @@ app.post('/api/preferences', async (c) => {
   const pref = Pref.parse(body)
   const pid = z.number().int().nullable().parse(body.proposal_id ?? null)
   if (pid !== null) id(String(pid))
-  const r = run('INSERT INTO preferences (proposal_id, key, value) VALUES (?, ?, ?)', pid, pref.key, JSON.stringify(pref.value))
-  return c.json({ id: Number(r.lastInsertRowid) })
+  const origin = z.number().int().nullable().parse(body.origin ?? null) // the brief he was looking at when he said it
+  return c.json({ id: savePref(pid, pref.key, pref.value, origin) })
 })
 
 app.delete('/api/preferences/:id', (c) => {
@@ -188,6 +196,8 @@ When he asks for an email or message, call draft_message.`,
 })
 const copilot = createCopilotEndpoint({ runtime: new CopilotRuntime({ agents: { default: agent }, identifyUser: () => ({ id: 'daniel', name: 'Daniel Ortiz' }) }), basePath: '/api/copilotkit' })
 app.route('/', copilot)
+app.route('/', source) // source viewer + fact feedback
+app.route('/', metricsRoute) // System metrics page
 
 // built front end, when present (pnpm build); in dev Vite serves it and proxies /api here
 if (existsSync('dist')) {

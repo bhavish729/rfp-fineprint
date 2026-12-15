@@ -31,6 +31,25 @@ function CopyBtn({ text, label, primary }: { text: string; label: string; primar
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="muted small">{children}</p>
 
+function AssignOwner({ topic, names, save }: { topic: string; names: string[]; save: (topic: string, who: string) => Promise<unknown> }) {
+  const [v, setV] = useState('')
+  const [err, setErr] = useState('')
+  return (
+    <form
+      className="row"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (v.trim()) save(topic, v.trim()).catch((x: Error) => setErr(x.message))
+      }}
+    >
+      <input className="date" list={`owners-${topic}`} placeholder={`Who owns ${topic}?`} value={v} maxLength={60} onChange={(e) => setV(e.target.value)} />
+      <datalist id={`owners-${topic}`}>{names.map((n) => <option key={n} value={n} />)}</datalist>
+      <button type="submit" className="btn">Assign</button>
+      {err && <span className="muted small">{err}</span>}
+    </form>
+  )
+}
+
 export default function BriefPage({ id }: { id: number }) {
   const [p, setP] = useState<ProposalDetail | null>(null)
   const [error, setError] = useState('')
@@ -71,7 +90,30 @@ export default function BriefPage({ id }: { id: number }) {
       <input type="checkbox" checked={item.done} onChange={(e) => api.task(id, item.key, e.target.checked).then(reload)} /> Done
     </label>
   )
+  const move = (k: string, d: -1 | 1) => {
+    const o = [...b.deal_order]
+    const i = o.indexOf(k)
+    const j = i + d
+    if (j < 0 || j >= o.length) return
+    ;[o[i], o[j]] = [o[j], o[i]]
+    api.savePref({ proposal_id: null, origin: id, key: 'deal_order', value: o }).then(reload)
+  }
+  const DEFAULT_ORDER = ['groups', 'terms', 'team']
+  const Mover = ({ k }: { k: string }) => {
+    const i = b.deal_order.indexOf(k)
+    const d = i - DEFAULT_ORDER.indexOf(k)
+    return (
+      <span className="row">
+        {d !== 0 && <Chip tone="violet">{d < 0 ? 'Moved up' : 'Moved down'} · your preference</Chip>}
+        <button type="button" className="btn" aria-label="Move block up" disabled={i === 0} onClick={() => move(k, -1)}>↑</button>
+        <button type="button" className="btn" aria-label="Move block down" disabled={i === b.deal_order.length - 1} onClick={() => move(k, 1)}>↓</button>
+      </span>
+    )
+  }
   const buyer = b.buyer?.name ?? p.name
+  // one tap saves the owner for every brief; the Learned card then shows it with Undo
+  const assign = (topic: string, who: string) => api.savePref({ proposal_id: null, origin: id, key: 'contact_map', value: { [topic]: who } }).then(reload)
+  const owners = [...new Set(Object.values(b.prefs.contact_map).filter((n) => !/^Person [A-Z]$/.test(n)))]
   const nd = b.next_deadline
 
   const blocks: Record<string, ReactNode> = {
@@ -79,7 +121,7 @@ export default function BriefPage({ id }: { id: number }) {
       <div className="card" key="terms">
         <div className="row">
           <span className="card-title grow">Unusual terms for Deal Desk and Legal</span>
-          {b.deal_order[0] === 'terms' && <Chip tone="violet">Moved up · your preference</Chip>}
+          <Mover k="terms" />
         </div>
         {b.terms.length ? (
           <>
@@ -110,6 +152,10 @@ export default function BriefPage({ id }: { id: number }) {
     ),
     groups: (
       <div className="stack" key="groups">
+        <div className="row">
+          <span className="card-title grow">Buying groups</span>
+          <Mover k="groups" />
+        </div>
         {b.groups.length ? (
           <div className="groups">
             {b.groups.map((g, i) => (
@@ -139,7 +185,10 @@ export default function BriefPage({ id }: { id: number }) {
     ),
     team: (
       <div className="card" key="team">
-        <div className="card-title">Who on our team looks at what</div>
+        <div className="row">
+          <span className="card-title grow">Who on our team looks at what</span>
+          <Mover k="team" />
+        </div>
         {b.team.length ? (
           b.team.map((t, i) => (
             <div className="line row" key={i}>
@@ -201,6 +250,13 @@ export default function BriefPage({ id }: { id: number }) {
 
       <div className="page brief">
         <main className="brief-main">
+          {b.as_of_fixed && (
+            <div className="card row">
+              <Chip tone="amber">Demo date</Chip>
+              <span className="grow">Deadlines are counted from {b.as_of}, not today.</span>
+              <button type="button" className="btn" onClick={() => setAsOf(null)}>Use today</button>
+            </div>
+          )}
           <div className="next">
             {nd ? (
               <>
@@ -226,6 +282,25 @@ export default function BriefPage({ id }: { id: number }) {
               ))}
             </div>
           </div>
+
+          {b.learned.length > 0 && (
+            <div className="card stack-sm" aria-label="Learned from you">
+              <div className="card-title">Learned from you</div>
+              {b.learned.map((l) => (
+                <div className="row line" key={l.id}>
+                  <span className="grow">
+                    {l.what}
+                    {l.was && <span className="muted small"> (was {l.was})</span>}
+                    <div className="muted small">
+                      {l.carried ? `Carried over from ${l.from ?? 'another brief'}` : l.from ? `You told me on ${l.from}` : 'You told me'} · {l.at} · {l.scope}
+                      {l.wording && ' · applies when this package is read again'}
+                    </div>
+                  </span>
+                  <button type="button" className="btn" onClick={() => api.undoPref(l.id).then(reload)}>Undo</button>
+                </div>
+              ))}
+            </div>
+          )}
 
           <div role="tablist" aria-label="Brief sections" className="tabs">
             {TABS.map((t) => (
@@ -404,7 +479,7 @@ export default function BriefPage({ id }: { id: number }) {
                             <Avatar name={q.owner} />
                             {q.owner === 'Unassigned' ? (
                               <span>
-                                <b>Unassigned</b> <span className="muted">· tell the chat who owns {q.topic}</span>
+                                <b>Unassigned</b> <AssignOwner topic={q.topic} names={owners} save={assign} />
                               </span>
                             ) : (
                               <span>

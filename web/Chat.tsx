@@ -84,7 +84,7 @@ function Inner({ proposalId, brief, reload }: { proposalId: number; brief: Brief
         .describe('kind=deal_order only: all three blocks in the new order. groups = buying groups, terms = Deal Desk / legal terms, team = our team tasks'),
       topic: z.string().optional().describe('kind=contact only: the topic, e.g. "Security"'),
       person: z.string().optional().describe('kind=contact only: the person to tag for that topic'),
-      rule: z.string().optional().describe('kind=wording only: the wording rule, 3-200 characters, e.g. "Say vendor, not supplier"'),
+      rule: z.string().optional().describe('kind=wording only: the wording rule, 3-200 characters. Prefer a plain swap such as "Say vendor, not supplier" or "supplier -> vendor", which applies at once'),
       who: z.enum(['ae', 'client']).optional().describe("kind=timezone only: ae = his own time zone, client = the buyer's"),
       tz: z.string().optional().describe('kind=timezone only: IANA time zone name, e.g. "America/Chicago"'),
     }),
@@ -193,7 +193,7 @@ type SuggestionProps =
 
 function Suggestion(p: SuggestionProps) {
   const { proposalId, prefs, refresh, reload } = useContext(Ctx)
-  const [remember, setRemember] = useState(true)
+  const [remember, setRemember] = useState(p.args.kind !== 'timezone' || p.args.who !== 'client') // a buyer's zone rarely belongs on every brief
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const done = p.status === ToolCallStatus.Complete ? parse(p.result) : null
@@ -203,7 +203,7 @@ function Suggestion(p: SuggestionProps) {
     if (p.status !== ToolCallStatus.Executing) return
     setBusy(true)
     try {
-      const { id } = await api.savePref({ proposal_id: remember ? null : proposalId, ...toPref(p.args) })
+      const { id } = await api.savePref({ proposal_id: remember ? null : proposalId, origin: proposalId, ...toPref(p.args) })
       reload()
       refresh()
       await p.respond({ approved: true, remembered: remember, preference_id: id })
@@ -225,7 +225,7 @@ function Suggestion(p: SuggestionProps) {
       <div className="card-title">Suggested change to the brief</div>
       <div>{p.args.summary}</div>
       <div className="suggest-change">{plain(p.args)}</div>
-      {p.args.kind === 'wording' && <div className="muted small">Applies the next time a package is processed.</div>}
+      {p.args.kind === 'wording' && <div className="muted small">A plain swap (X → Y) applies now; other rules apply on Run again.</div>}
       {(error || done?.error) && <div className="suggest-error">{error || done?.error}</div>}
       {p.status === ToolCallStatus.Executing && (
         <>
@@ -274,7 +274,7 @@ function Prefs({ brief }: { brief: Brief }) {
       <div>
         <div className="muted small">In use on this brief</div>
         <div className="line">Who to tag: {Object.entries(brief.prefs.contact_map).map(([t, p]) => `${t} → ${p}`).join(' · ')}</div>
-        <div className="line">Times: yours in {brief.zones.ae.label}, the client's in {brief.zones.client.label}</div>
+        <div className="line">Times: yours in {brief.zones.ae.label}, the client's in {brief.zones.client.label}{brief.zones.client.from_rfp && ' (from the RFP)'}</div>
       </div>
       <div className="muted small">Saved by you</div>
       {groups.length ? (

@@ -1,0 +1,91 @@
+/* Deal dashboard. Shared classes come from styles.css / brief.css / proposals.css. Phone first: one column, 44px tap targets. */
+.dash { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 18px; }
+.dash-head h1 { font-size: 24px; }
+.dash h2 { font-size: 17px; }
+
+/* three numbers: how bad is it, before any reading */
+.dash-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dash-tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; }
+.dash-tile b { font-size: 28px; line-height: 1.1; letter-spacing: -0.02em; }
+.dash-tile span { font-size: 12px; color: var(--ink-3); }
+.dash-tile.red { background: #fff1f2; border-color: #fecdd3; } .dash-tile.red b { color: #9f1239; }
+.dash-tile.amber { background: #fffbeb; border-color: #fde68a; } .dash-tile.amber b { color: #92400e; }
+
+/* deal filter: scrolls sideways when there are many deals */
+.dash-filter { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; margin: 0 -16px; padding-inline: 16px; scrollbar-width: none; }
+.dash-filter button { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); font-weight: 500; cursor: pointer; }
+.dash-filter button[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.dash-filter button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.dash-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 999px; }
+
+/* needs you now: the one block that is allowed to be loud */
+.dash-now { border: 2px solid #e11d48; background: #fff1f2; border-radius: 14px; padding: 12px 12px 4px; }
+.dash-now h2 { color: #9f1239; margin-bottom: 4px; }
+.dash-now .dash-row { border-top: 1px solid #fecdd3; }
+.dash-now .dash-row:first-child { border-top: 0; }
+
+.dash-list { padding: 4px 12px 8px; }
+.dash-list ul, .dash-now ul { list-style: none; margin: 0; padding: 0; }
+.dash-list summary { cursor: pointer; padding: 10px 0; min-height: 44px; font-weight: 600; }
+.dash-day { margin: 8px 0 0; font-size: 14px; }
+.dash-day .muted { font-weight: 400; }
+.dash-row { display: flex; gap: 4px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.dash-row:first-child { border-top: 0; }
+.dash-row.buyer { color: var(--ink-2); }
+.dash-tick { flex: none; width: 44px; min-height: 44px; margin: -6px 0 -6px -12px; justify-content: center; }
+.dash-tick input { width: 24px; height: 24px; }
+.dash-line1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.dash-name { font-size: 15px; overflow-wrap: anywhere; }
+.dash-when { display: block; margin-top: 2px; }
+.dash-when b { font-size: 15px; }
+.dash-deal-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.dash-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0 2px; }
+
+/* one scoreboard row per deal; tap for the detail */
+.dash-deal { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.dash-deal.amber { border-color: #fde68a; } .dash-deal.green { border-color: #a7f3d0; }
+.dash-deal > summary { display: flex; align-items: stretch; gap: 12px; cursor: pointer; list-style: none; padding: 12px 12px 12px 0; min-height: 64px; }
+.dash-deal > summary::-webkit-details-marker { display: none; }
+.dash-deal > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.dash-stripe { flex: none; width: 5px; border-radius: 0 4px 4px 0; }
+.dash-score { display: block; margin-top: 2px; color: var(--ink-2); }
+.dash-counts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.dash-chev { align-self: center; font-size: 24px; color: var(--ink-3); transition: transform 0.15s; }
+.dash-deal[open] .dash-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .dash-chev { transition: none; } }
+.dash-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 14px 14px 17px; border-top: 1px solid var(--line-soft); }
+.dash-call { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-top: 8px; }
+.dash-body .btn { align-self: flex-start; min-height: 44px; }
+@media (max-width: 760px) { .dash .sec { flex-direction: column; gap: 2px; } }
+
+/* colour: urgency is warm, information is cool, a win is green */
+.dash { background: linear-gradient(#eff6ff, rgba(239, 246, 255, 0) 280px); max-width: 760px; }
+.dash-head h1 { background: linear-gradient(90deg, #1d4ed8, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.dash .btn.primary { background: linear-gradient(135deg, #2563eb, #7c3aed); border-color: transparent; box-shadow: 0 2px 8px rgba(79, 70, 229, 0.3); }
+.dash-tile { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); border-top-width: 4px; border-top-color: var(--line); }
+.dash-tile.red { background: linear-gradient(#ffe4e6, #fff1f2); border-top-color: #e11d48; }
+.dash-tile.amber { background: linear-gradient(#fef3c7, #fffbeb); border-top-color: #f59e0b; }
+.dash-tile.blue { background: linear-gradient(#dbeafe, #eff6ff); border-top-color: #2563eb; } .dash-tile.blue b { color: #1e40af; }
+.dash-tile:not(.red):not(.amber):not(.blue) { border-top-color: #10b981; }
+.dash-badge { display: inline-block; border-radius: 8px; padding: 3px 10px; font-size: 13px; font-weight: 700; }
+.dash-badge.red { background: #e11d48; color: #fff; } .dash-badge.amber { background: #f59e0b; color: #1c1917; } .dash-badge.blue { background: #dbeafe; color: #1e40af; }
+.dash-day { display: flex; align-items: center; gap: 8px; }
+.dash .sec { border-left: 4px solid #7c3aed; padding-left: 10px; }
+.dash-deal.green > summary { background: linear-gradient(90deg, #ecfdf5, #fff 60%); }
+.dash-deal.amber > summary { background: linear-gradient(90deg, #fffbeb, #fff 60%); }
+.dash-deal.grey > summary { background: linear-gradient(90deg, #f4f4f5, #fff 60%); }
+.dash-deal { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05); }
+.dash-stripe { width: 8px; }
+.dash-score { font-weight: 600; color: var(--ink); }
+.dash-filter button[aria-pressed='true'] { background: linear-gradient(135deg, #2563eb, #7c3aed); border-color: transparent; }
+.dash-now { box-shadow: 0 4px 16px rgba(225, 29, 72, 0.15); }
+.dash .dash-more { align-self: stretch; justify-content: center; min-height: 44px; margin: 4px 0 8px; background: #e11d48; border-color: #e11d48; color: #fff; }
+.dash .dash-more:hover { background: #be123c; color: #fff; }
+/* fade the right edge so it is clear the chips scroll */
+.dash-filter { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 32px; }
+
+/* inside a sentence the time reads inline, at the sentence's size */
+.small .dash-when { display: inline; margin: 0; } .small .dash-when b { font-size: inherit; }
+
+/* an inline <summary> that wraps painted a smear over neighbouring text; keep each source in one box */
+.dash .src summary { display: inline-block; }

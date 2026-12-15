@@ -1,0 +1,38 @@
+/* Tailwind for the shadcn components only: theme + utilities, no preflight, so the existing pages keep their look. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.625rem;
+  --background: #fafafa; --foreground: #09090b;
+  --card: #fff; --card-foreground: #09090b;
+  --popover: #fff; --popover-foreground: #09090b;
+  --primary: #2563eb; --primary-foreground: #fff;
+  --secondary: #f4f4f5; --secondary-foreground: #3f3f46;
+  --muted: #f4f4f5; --muted-foreground: #71717a;
+  --accent: #f4f4f5; --accent-foreground: #09090b;
+  --destructive: #be123c;
+  --border: #e4e4e7; --input: #e4e4e7; --ring: #2563eb;
+}
+@theme inline {
+  --color-background: var(--background); --color-foreground: var(--foreground);
+  --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* what preflight would have set, for the metrics page only: default border colour and unstyled buttons */
+@layer base {
+  .tw, .tw *, .tw ::before, .tw ::after { border-color: var(--border); }
+  .tw button { background: transparent; padding: 0; border: 0; font: inherit; color: inherit; }
+}
