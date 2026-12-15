@@ -39,18 +39,19 @@ export const Avatar = ({ name, src }: { name: string; src?: string }) => (
  * tapping it opens the original at that address with the quote highlighted, plus feedback for the fact.
  * A quote the pipeline could not find in the file is marked unverified.
  */
-export function Src({ src, className }: { src: Source[]; className?: string }) {
+export function Src({ src, className, label }: { src: Source[]; className?: string; label?: ReactNode }) {
   const [open, setOpen] = useState<Source | null>(null)
   if (!src.length) return null
   return (
     <span className={cn('text-xs text-muted-foreground', className)}>
-      {src.map((s, i) => (
+      {/* `label` draws the fact itself (a pip, an id) as the link to its first source; the address is its tooltip */}
+      {(label ? src.slice(0, 1) : src).map((s, i) => (
         <Fragment key={i}>
           {i > 0 && ' · '}
           {/* one line of text, but a 44px tap area; data-where lets the chat find and point at this fact */}
-          <button type="button" data-where={s.where} onClick={() => setOpen(s)} aria-haspopup="dialog"
-            className="-my-3.5 inline-block px-0.5 py-3.5 text-left underline decoration-dotted underline-offset-3 hover:text-primary">
-            {s.where}
+          <button type="button" data-where={s.where} onClick={() => setOpen(s)} aria-haspopup="dialog" title={label ? `Source: ${s.where}` : undefined}
+            className={cn('-my-3.5 inline-block px-0.5 py-3.5 text-left', !label && 'underline decoration-dotted underline-offset-3 hover:text-primary')}>
+            {label ?? s.where}
             {!s.ok && <span className="font-semibold text-danger-foreground">{s.ref ? ' · unverified' : ' · not found in the package'}</span>}
           </button>
         </Fragment>

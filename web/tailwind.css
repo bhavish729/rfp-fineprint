@@ -66,5 +66,37 @@
 /* What the chat just changed or pointed at: a ring that fades. Reduced motion keeps a still ring instead. */
 /* held for the first half so it is still lit after a long smooth scroll on a phone */
 @keyframes flash { 0%, 50% { box-shadow: 0 0 0 3px var(--warning-strong); background-color: var(--highlight); } to { box-shadow: 0 0 0 3px transparent; } }
-.flash { animation: flash 3.5s ease-out; border-radius: var(--radius-md); scroll-margin: 16px; }
+.flash { animation: flash 3.5s ease-out; border-radius: var(--radius-md); scroll-margin: 64px; } /* clears the brief's sticky section row */
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; box-shadow: 0 0 0 3px var(--warning-strong); } }
+
+/* The chat is its own place: a blue field from the top bar to the bottom of the window. Scoped to the chat pane;
+   every other screen keeps :root. White on it is 8.7:1, the muted text 6:1. */
+.chat-pane,
+.chat-pane [data-copilotkit][data-copilotkit] {
+  --background: #1e40af; --foreground: #fff;
+  --muted: #1d4ed8; --muted-foreground: #dbeafe;
+  --secondary: #fff; --secondary-foreground: #1e3a8a;
+  --accent: #2563eb; --accent-foreground: #fff;
+  --primary: #fff; --primary-foreground: #1e3a8a;
+  --border: #3b82f6; --input: #60a5fa; --ring: #fff;
+  background: var(--background); color: var(--foreground);
+}
+/* Cards the chat shows (facts, drafts, suggested changes) are white paper on that field, with the page's own tokens. */
+.chat-pane .paper {
+  --background: #fafafa; --foreground: #09090b;
+  --muted: #f4f4f5; --muted-foreground: #52525b;
+  --secondary: #f4f4f5; --secondary-foreground: #27272a;
+  --accent: #f4f4f5; --accent-foreground: #09090b;
+  --primary: #2563eb; --primary-foreground: #fff;
+  --border: #e4e4e7; --input: #d4d4d8; --ring: #2563eb;
+  color: var(--card-foreground);
+}
+/* CopilotKit sets its answer text and its composer in fixed dark-on-light colours; on the blue field the answers are white and the composer stays white paper. */
+.chat-pane .copilotKitMessage > [class*="prose"] {
+  color: #fff;
+  --tw-prose-body: #fff; --tw-prose-headings: #fff; --tw-prose-bold: #fff; --tw-prose-links: #fff; --tw-prose-code: #fff;
+  --tw-prose-bullets: #bfdbfe; --tw-prose-counters: #bfdbfe; --tw-prose-quotes: #fff; --tw-prose-hr: #3b82f6;
+  --tw-prose-th-borders: #60a5fa; --tw-prose-td-borders: #3b82f6;
+}
+.chat-pane .copilotKitInput, .chat-pane .copilotKitInput textarea { color: #09090b; }
+.chat-pane .copilotKitMessage [class*="cpk:bg-transparent"] button { color: #dbeafe; }

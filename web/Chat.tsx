@@ -17,43 +17,44 @@ import { BLOCK, PREFS_CHANGED } from './Profile.tsx'
 import { Chip, Src } from './ui.tsx'
 import { useMe } from './user.ts'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 
 
 /** Every part of the brief the chat can point at; the ids are the `sec-…` ids in Brief.tsx. */
 export const SECTIONS = {
-  top: 'Your top 3',
+  top: 'At a glance',
   buyer: 'Buyer and why now',
   dates: 'Key dates',
-  gonogo: 'Should we bid?',
-  wants: 'Who wants what',
-  terms: 'Unusual terms',
+  gonogo: 'Must-haves at a glance',
   contacts: 'Who you may contact',
-  full: 'Full brief',
-  learned: 'Learned from you',
-  'watch-all': 'All watch-outs',
-  knockouts: 'Knock-outs',
+  deadlines: 'All dates, with Done ticks',
+  timeline: 'Full timeline',
+  knockouts: 'Pass-or-fail requirements',
+  requirements: 'Requirements that sound mandatory or were withdrawn',
   scoring: 'How the buyer scores',
-  deadlines: 'All deadlines',
-  questions: 'Questions for our team',
+  'watch-all': 'Watch-outs',
   'deal-plan': 'Deal plan',
+  wants: 'Who wants what (buying groups)',
+  terms: 'Unusual terms',
+  team: 'Who on our team looks at what',
+  questions: 'Questions for our team',
   goals: 'Goals and volumes',
-  requirements: 'Requirements',
-  timeline: 'Timeline',
+  learned: 'Learned from you',
   sources: 'Sources',
 } as const
 export type Section = keyof typeof SECTIONS
 /** Scroll the brief to a section and/or the fact cited at `where`, open it, ring it. False when it is not in the brief. */
 export type Focus = (t: { section?: Section; where?: string }) => boolean
 // where an approved change shows up in the brief
-const CHANGED: Record<string, Section> = { deal_order: 'deal-plan', contact: 'questions', timezone: 'top', wording: 'learned' }
+const CHANGED: Record<string, Section> = { deal_order: 'deal-plan', contact: 'questions', timezone: 'dates', wording: 'learned' }
 
 type Shared = { proposalId: number; prefs: PrefRow[]; refresh: () => void; reload: () => Promise<unknown>; focus: Focus }
 const Ctx = createContext<Shared>(null!)
 
-export default function Chat(props: { proposalId: number; brief: Brief; reload: () => Promise<unknown>; focus: Focus }) {
+type Props = { proposalId: number; brief: Brief; reload: () => Promise<unknown>; focus: Focus; onClose: () => void }
+export default function Chat(props: Props) {
   return (
     <CopilotKitProvider runtimeUrl="/api/copilotkit" enableInspector={false}>
       <Inner {...props} />
@@ -61,7 +62,7 @@ export default function Chat(props: { proposalId: number; brief: Brief; reload: 
   )
 }
 
-function Inner({ proposalId, brief, reload, focus }: { proposalId: number; brief: Brief; reload: () => Promise<unknown>; focus: Focus }) {
+function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
   const [prefs, setPrefs] = useState<PrefRow[]>([])
   const [pkg, setPkg] = useState('')
   const refresh = useCallback(() => void api.prefs(proposalId).then(setPrefs).catch(() => {}), [proposalId])
@@ -164,23 +165,22 @@ function Inner({ proposalId, brief, reload, focus }: { proposalId: number; brief
 
   return (
     <Ctx.Provider value={{ proposalId, prefs, refresh, reload, focus }}>
-      <div className="flex flex-col gap-3">
-        <Card className="gap-0 overflow-hidden py-0">
-          <CardHeader className="flex-row items-center gap-2 border-b px-4 py-3">
-            <CardTitle className="flex-1">Ask your brief</CardTitle>
-            <CardDescription className="text-xs">Changes need your OK</CardDescription>
-          </CardHeader>
-          {!!chips?.learned && (
-            <div className="flex items-center gap-2 border-b px-4 text-xs text-muted-foreground">
-              <span className="flex-1">Starter chips: based on what you ask most</span>
-              <Button variant="ghost" size="sm" onClick={() => api.clearChat().then(loadChips)}>Clear history</Button>
-            </div>
-          )}
-          {/* tall enough to read an answer without scrolling the page; the preferences panel stays in view below it */}
-          <div className="flex h-[max(420px,75vh)] flex-col md:h-[max(480px,calc(100vh-400px))] [&>*]:min-h-0 [&>*]:flex-1">
-            <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask, or tell the brief what to change…' }} />
-          </div>
-        </Card>
+      <header className="flex flex-none items-center gap-3 px-4 pt-3 pb-2">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base leading-tight font-semibold">Ask about {brief.buyer?.name ?? 'this RFP'}</h2>
+          <p className="text-xs text-muted-foreground">Everything else in the package, with sources. Changes need your OK.</p>
+        </div>
+        <Button variant="secondary" size="sm" className="md:hidden" onClick={onClose}>Back to brief</Button>
+      </header>
+      {!!chips?.learned && (
+        <div className="flex flex-none items-center gap-2 px-4 text-xs text-muted-foreground">
+          <span className="flex-1">Starter questions: what you ask most</span>
+          <Button variant="ghost" size="sm" onClick={() => api.clearChat().then(loadChips)}>Clear history</Button>
+        </div>
+      )}
+      {/* fills the pane to the bottom of the window */}
+      <div className="flex min-h-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
+        <CopilotChat threadId={'proposal-' + proposalId} labels={{ chatInputPlaceholder: 'Ask about this RFP…' }} />
       </div>
     </Ctx.Provider>
   )
@@ -192,7 +192,7 @@ function Cards({ args, status }: { args: Partial<{ cards: Card[] }>; status: Too
   return (
     <div className="my-1.5 flex flex-col gap-2">
       {(args.cards ?? []).map((c, i) => (
-        <Card className="items-start gap-1 px-3 py-2.5 shadow-none" key={i}>
+        <Card className="paper items-start gap-1 px-3 py-2.5 shadow-none" key={i}>
           {c?.badge && <Chip>{c.badge}</Chip>}
           <div className="font-semibold">{c?.title}</div>
           <div>{c?.detail}</div>
@@ -232,7 +232,7 @@ function Draft({ args }: { args: Partial<{ to: string; subject: string; body: st
   const { to = '', subject = '', body = '' } = args
   const mailto = `mailto:${encodeURIComponent(to.includes('@') ? to : '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   return (
-    <Card className="my-1.5 gap-2 px-3 py-3 shadow-none">
+    <Card className="paper my-1.5 gap-2 px-3 py-3 shadow-none">
       <div className="text-xs text-muted-foreground">Draft, not sent · To: {to}</div>
       <div className="font-semibold">{subject}</div>
       <div className="whitespace-pre-wrap">{body}</div>
@@ -320,7 +320,7 @@ function Suggestion(p: SuggestionProps) {
   }
 
   return (
-    <Card className="my-1.5 gap-2 border-learned-foreground/30 bg-learned/50 px-3 py-3 shadow-none">
+    <Card className="paper my-1.5 gap-2 border-learned-foreground/30 bg-learned px-3 py-3 shadow-none">
       <div className="font-semibold">Suggested change to the brief</div>
       <div>{p.args.summary}</div>
       <div className="font-semibold">{plain(p.args)}</div>
