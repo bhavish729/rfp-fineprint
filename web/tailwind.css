@@ -66,7 +66,7 @@
 /* What the chat just changed or pointed at: a ring that fades. Reduced motion keeps a still ring instead. */
 /* held for the first half so it is still lit after a long smooth scroll on a phone */
 @keyframes flash { 0%, 50% { box-shadow: 0 0 0 3px var(--warning-strong); background-color: var(--highlight); } to { box-shadow: 0 0 0 3px transparent; } }
-.flash { animation: flash 3.5s ease-out; border-radius: var(--radius-md); scroll-margin: 64px; } /* clears the brief's sticky section row */
+.flash { animation: flash 3.5s ease-out; border-radius: var(--radius-md); scroll-margin: 176px; } /* clears the brief's pinned buyer name and section row */
 @media (prefers-reduced-motion: reduce) { .flash { animation: none; box-shadow: 0 0 0 3px var(--warning-strong); } }
 
 /* The chat pane: a white panel beside the page, from the top bar to the bottom of the window. */

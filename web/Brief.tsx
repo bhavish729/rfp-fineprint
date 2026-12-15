@@ -1,7 +1,7 @@
 // The brief Daniel reads between calls. "At a glance" is the 20% that drives his decisions, drawn rather than listed:
 // every date in one band, then six tiles. Every other section is one click away in the row of tabs, and the chat holds the rest.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, MessageCircle } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, MessageCircle } from 'lucide-react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
 import { PREFS_CHANGED } from './Profile.tsx'
 import { Avatar, Chip, Src, TopBar } from './ui.tsx'
@@ -17,11 +17,11 @@ import { cn } from '@/lib/utils'
 const VIEWS = {
   glance: 'At a glance',
   dates: 'Dates',
-  musts: 'Must-haves',
+  musts: 'Can we bid?',
   scoring: 'Scoring',
-  unusual: 'Watch-outs',
-  plan: 'Deal plan',
-  questions: 'Questions',
+  unusual: 'Things to watch',
+  plan: 'Terms and buyers',
+  questions: 'Team questions',
   about: 'About',
 } as const
 type View = keyof typeof VIEWS
@@ -69,7 +69,7 @@ const Block = ({ id, title, aside, children }: { id?: string; title: ReactNode; 
 
 // Module level, not inside the page: a tile holds an open source viewer, which a re-render of the page must not close.
 /** A glance tile: one drawn answer; its heading opens the full section. */
-const Tile = ({ id: sec, title, to, show, children }: { id?: string; title: string; to: View; show: (v: View) => void; children: ReactNode }) => (
+const Tile = ({ id: sec, title, hint, to, show, children }: { id?: string; title: string; hint: string; to: View; show: (v: View) => void; children: ReactNode }) => (
   <section id={sec} className="flex min-w-0 flex-col rounded-xl border bg-card">
     <h2>
       <button type="button" onClick={() => show(to)} className="group flex min-h-11 w-full items-center gap-2 rounded-t-xl px-4 text-left text-sm font-semibold hover:bg-accent">
@@ -77,7 +77,10 @@ const Tile = ({ id: sec, title, to, show, children }: { id?: string; title: stri
         <ArrowRight aria-hidden="true" className="size-4 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5" />
       </button>
     </h2>
-    <div className="flex flex-1 flex-col gap-2 px-4 pb-4">{children}</div>
+    <div className="flex flex-1 flex-col gap-2 px-4 pb-4">
+      <p className="-mt-1.5 text-xs text-muted-foreground">{hint}</p>
+      {children}
+    </div>
   </section>
 )
 const Big = ({ children }: { children: ReactNode }) => <p className="text-2xl leading-tight font-bold tracking-tight tabular-nums">{children}</p>
@@ -122,7 +125,6 @@ export default function BriefPage({ id }: { id: number }) {
 
   // The chat drives the page through this: open the section the fact is in, scroll to it and ring it for a moment.
   const main = useRef<HTMLElement>(null)
-  const top = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<{ el: HTMLElement; label: string; n: number } | null>(null)
   const focus: Focus = useCallback(({ section, where }) => {
     const root = main.current
@@ -153,7 +155,8 @@ export default function BriefPage({ id }: { id: number }) {
   }, [target])
   const show = (v: View) => {
     setView(v)
-    requestAnimationFrame(() => top.current?.scrollIntoView({ block: 'start' }))
+    main.current?.scrollTo({ top: 0 }) // laptop: the page scrolls inside main
+    if (matchMedia('(max-width: 767px)').matches) scrollTo({ top: 0 })
   }
 
   if (error && !p)
@@ -320,6 +323,8 @@ export default function BriefPage({ id }: { id: number }) {
       <div className="md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_clamp(340px,34vw,480px)]">
         <main ref={main} className="@container min-w-0 p-4 pb-24 md:overflow-y-auto md:px-6 md:pt-0 md:pb-6">
           <div className="mx-auto flex max-w-[900px] flex-col gap-3">
+            {/* the buyer and the section row stay put while a section scrolls under them (phone: the row only, and opening a section returns to the top) */}
+            <div className="z-10 bg-background max-md:contents md:sticky md:top-0 md:-mx-6 md:px-6">
             <header id="sec-buyer" className="flex flex-col md:pt-4">
               <div className="flex flex-wrap items-center gap-x-3">
                 {/* a monogram stands in for the buyer's logo: the RFP package carries no logo file */}
@@ -339,27 +344,24 @@ export default function BriefPage({ id }: { id: number }) {
               )}
             </header>
 
-            <div ref={top} className="-mb-3 scroll-mt-2" />
-            <nav aria-label="Sections of the brief" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-background px-4 py-1 [scrollbar-width:none] md:-mx-6 md:px-6">
-              {view !== 'glance' && (
-                <Button variant="ghost" size="icon" aria-label="Back to At a glance" className="flex-none" onClick={() => show('glance')}><ArrowLeft /></Button>
-              )}
+            <nav aria-label="Sections of the brief" className="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-background px-4 py-1 [scrollbar-width:none] md:static md:mx-0 md:px-0 md:pt-2">
               {(Object.keys(VIEWS) as View[]).map((v) => (
                 <button key={v} type="button" aria-current={view === v ? 'page' : undefined} onClick={() => show(v)}
-                  className={cn('min-h-11 flex-none rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150',
+                  className={cn('min-h-11 flex-none rounded-full px-3 text-sm md:px-2.5 font-medium whitespace-nowrap transition-colors duration-150',
                     view === v ? 'bg-secondary text-foreground ring-1 ring-border' : 'text-muted-foreground hover:bg-accent hover:text-foreground')}>
                   {VIEWS[v]}
                   {v === 'questions' && unassigned.length > 0 && <span className="ml-1.5 rounded-full bg-warning-strong px-1.5 text-xs font-bold text-foreground">{unassigned.length}</span>}
                 </button>
               ))}
             </nav>
+            </div>
 
             {/* ---------- at a glance: the 20% ---------- */}
             <div id="sec-top" {...pane('glance')}>
               <section id="sec-dates" aria-labelledby="dates-h" className="rounded-xl border bg-card px-4 pt-1 pb-3 @2xl:px-5">
                 <div className="flex items-center gap-2">
                   <h2 id="dates-h" className="flex-1 text-sm font-semibold">
-                    Key dates <span className="font-normal text-muted-foreground">· your time ({b.zones.ae.label}) first</span>
+                    What is due and when <span className="font-normal text-muted-foreground">· your time ({b.zones.ae.label}) first</span>
                   </h2>
                   <Button variant="ghost" size="sm" className="-mr-2" onClick={() => show('dates')}>
                     All dates <ArrowRight />
@@ -408,7 +410,7 @@ export default function BriefPage({ id }: { id: number }) {
               </section>
 
               <div className="grid gap-3 @md:grid-cols-2 @3xl:grid-cols-3">
-                <Tile show={show} id="sec-gonogo" title="Must-haves" to="musts">
+                <Tile show={show} id="sec-gonogo" title="Can we bid?" hint="Requirements the buyer marks pass or fail. Miss one and we are out." to="musts">
                   <Big>
                     {b.fit.total === 0 ? 'None found' : b.fit.assessed === 0 ? 'Not assessed' : b.fit.met === b.fit.total ? `All ${b.fit.total} met` : `${b.fit.met} of ${b.fit.total} met`}
                   </Big>
@@ -419,14 +421,16 @@ export default function BriefPage({ id }: { id: number }) {
                       } />
                     ))}
                   </div>
-                  {checks.length > 0 && <p className="font-medium">Check {checks.map((k) => k.id).join(', ')} before bidding</p>}
+                  {checks.map((k) => (
+                    <p key={k.id} className="line-clamp-2"><b>Check {k.id}:</b> {k.text}</p>
+                  ))}
                   <p className="mt-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {priorities.map((l) => <Chip key={l} tone="red">{l}</Chip>)}
                     {b.fit.total > 0 && (b.fit.assessed === 0 ? `${b.fit.total} to pass, no capability data yet` : 'checked against sample Orbit data')}
                   </p>
                 </Tile>
 
-                <Tile show={show} title="How they score" to="scoring">
+                <Tile show={show} title="How they pick a winner" hint="What share of the score each part of our answer gets." to="scoring">
                   {b.scoring.length ? (
                     <>
                       <div aria-hidden="true" className="flex h-3 gap-0.5 overflow-hidden rounded-full">
@@ -450,7 +454,7 @@ export default function BriefPage({ id }: { id: number }) {
                   )}
                 </Tile>
 
-                <Tile show={show} title="Watch-outs" to="unusual">
+                <Tile show={show} title="Things to watch" hint="Conflicts, moved dates and traps in the documents." to="unusual">
                   {b.watch.length ? (
                     <>
                       {b.watch.slice(0, 2).map((w, i) => (
@@ -467,7 +471,7 @@ export default function BriefPage({ id }: { id: number }) {
                   )}
                 </Tile>
 
-                <Tile show={show} title="Unusual terms" to="plan">
+                <Tile show={show} title="Contract terms to flag" hint="Payment and legal terms Deal Desk and Legal should see early." to="plan">
                   {b.terms.length ? (
                     <>
                       <div className="grid grid-cols-2 gap-3">
@@ -492,7 +496,7 @@ export default function BriefPage({ id }: { id: number }) {
                   )}
                 </Tile>
 
-                <Tile show={show} title="Who wants what" to="plan">
+                <Tile show={show} title="Who is buying" hint="The groups at the buyer and what to lead with for each." to="plan">
                   {b.groups.length ? (
                     <>
                       <ul className="flex flex-col gap-2">
@@ -510,7 +514,7 @@ export default function BriefPage({ id }: { id: number }) {
                   )}
                 </Tile>
 
-                <Tile show={show} title="Questions for our team" to="questions">
+                <Tile show={show} title="Questions for our team" hint="What we need answered inside Orbit before we respond." to="questions">
                   {b.questions.length ? (
                     <>
                       <Big>{b.questions.filter((q) => !q.done).length} open</Big>
