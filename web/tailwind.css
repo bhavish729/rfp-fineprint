@@ -1,25 +1,40 @@
-/* Tailwind for the shadcn components only: theme + utilities, no preflight, so the existing pages keep their look. */
-@layer theme, base, components, utilities;
+/* The one design system: Tailwind + shadcn tokens. Every screen and the CopilotKit chat read these.
+   legacy = the old hand-written styles.css, kept only until every screen has moved over: it beats preflight, loses to utilities. */
+@layer theme, base, legacy, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "./styles.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
-  --radius: 0.625rem;
+/* Colour pairs are all 4.5:1 or better on their own background (and on --background).
+   Tones mean one thing each: warning = soon / check, success = met / ready, danger = knock-out / conflict,
+   learned = came from the AE's own preferences, info = Deal Desk / in progress. */
+:root,
+[data-copilotkit][data-copilotkit] {
+  --radius: 0.75rem;
   --background: #fafafa; --foreground: #09090b;
   --card: #fff; --card-foreground: #09090b;
   --popover: #fff; --popover-foreground: #09090b;
   --primary: #2563eb; --primary-foreground: #fff;
-  --secondary: #f4f4f5; --secondary-foreground: #3f3f46;
-  --muted: #f4f4f5; --muted-foreground: #71717a;
+  --secondary: #f4f4f5; --secondary-foreground: #27272a;
+  --muted: #f4f4f5; --muted-foreground: #52525b;
   --accent: #f4f4f5; --accent-foreground: #09090b;
-  --destructive: #be123c;
+  --destructive: #be123c; --destructive-foreground: #fff;
+  --border: #e4e4e7; --input: #d4d4d8; --ring: #2563eb;
   --chart-1: #2563eb; --chart-2: #7c3aed; --chart-3: #d97706;
-  --border: #e4e4e7; --input: #e4e4e7; --ring: #2563eb;
+  --warning: #fef3c7; --warning-foreground: #92400e; --warning-strong: #f59e0b;
+  --success: #d1fae5; --success-foreground: #065f46;
+  --danger: #ffe4e6; --danger-foreground: #9f1239;
+  --learned: #ede9fe; --learned-foreground: #5b21b6;
+  --info: #dbeafe; --info-foreground: #1e40af;
+  --highlight: #fde68a;
+  --inverse: #09090b; --inverse-foreground: #fff; --inverse-muted: #d4d4d8;
 }
 @theme inline {
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; /* system font: nothing fetched from the network */
   --color-background: var(--background); --color-foreground: var(--foreground);
   --color-card: var(--card); --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
@@ -27,14 +42,27 @@
   --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
+  --color-destructive: var(--destructive); --color-destructive-foreground: var(--destructive-foreground);
   --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3);
   --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-warning: var(--warning); --color-warning-foreground: var(--warning-foreground); --color-warning-strong: var(--warning-strong);
+  --color-success: var(--success); --color-success-foreground: var(--success-foreground);
+  --color-danger: var(--danger); --color-danger-foreground: var(--danger-foreground);
+  --color-learned: var(--learned); --color-learned-foreground: var(--learned-foreground);
+  --color-info: var(--info); --color-info-foreground: var(--info-foreground);
+  --color-highlight: var(--highlight);
+  --color-inverse: var(--inverse); --color-inverse-foreground: var(--inverse-foreground); --color-inverse-muted: var(--inverse-muted);
   --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* what preflight would have set, for the metrics page only: default border colour and unstyled buttons */
 @layer base {
-  .tw, .tw *, .tw ::before, .tw ::after { border-color: var(--border); }
-  .tw button { background: transparent; padding: 0; border: 0; font: inherit; color: inherit; }
+  * { border-color: var(--border); }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.45; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
+
+/* What the chat just changed or pointed at: a ring that fades. Reduced motion keeps a still ring instead. */
+/* held for the first half so it is still lit after a long smooth scroll on a phone */
+@keyframes flash { 0%, 50% { box-shadow: 0 0 0 3px var(--warning-strong); background-color: var(--highlight); } to { box-shadow: 0 0 0 3px transparent; } }
+.flash { animation: flash 3.5s ease-out; border-radius: var(--radius-md); scroll-margin: 16px; }
+@media (prefers-reduced-motion: reduce) { .flash { animation: none; box-shadow: 0 0 0 3px var(--warning-strong); } }

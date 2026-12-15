@@ -17,6 +17,13 @@ const badgeVariants = cva(
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
+        // the six tones: each colour means one thing (see tailwind.css)
+        warning: "bg-warning text-warning-foreground",
+        success: "bg-success text-success-foreground",
+        danger: "bg-danger text-danger-foreground",
+        learned: "bg-learned text-learned-foreground",
+        info: "bg-info text-info-foreground",
+        urgent: "bg-warning-strong px-3 py-1 font-bold text-foreground", // the one loud colour: what he can still lose
       },
     },
     defaultVariants: {

@@ -4,17 +4,28 @@ import { createPortal } from 'react-dom'
 import { api, type Source, type SourceView, type Verdict } from './api.ts'
 import { findQuote } from './quote.ts'
 import { signOut, useMe } from './user.ts'
+import { Badge } from '@/components/ui/badge'
+import { Avatar as UiAvatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { buttonVariants } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 const Original = lazy(() => import('./Original.tsx'))
 
 export type Tone = 'grey' | 'amber' | 'green' | 'red' | 'violet' | 'blue'
-export const Chip = ({ tone = 'grey', children }: { tone?: Tone; children: ReactNode }) => <span className={`chip ${tone}`}>{children}</span>
+const VARIANT = { grey: 'secondary', amber: 'warning', green: 'success', red: 'danger', violet: 'learned', blue: 'info' } as const
+/** A shadcn Badge in one of the six tones; each colour means one thing (see tailwind.css). */
+export const Chip = ({ tone = 'grey', children, className }: { tone?: Tone; children: ReactNode; className?: string }) => (
+  <Badge variant={VARIANT[tone]} className={className}>{children}</Badge>
+)
 
 /** Initials in a circle, e.g. "Person B" -> PB. Decorative: the name is always printed next to it. */
-export const Avatar = ({ name }: { name: string }) => (
-  <span className="avatar" aria-hidden="true">
-    {name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
-  </span>
+export const Avatar = ({ name, src }: { name: string; src?: string }) => (
+  <UiAvatar className="size-7" aria-hidden="true">
+    {src && <AvatarImage src={src} alt="" />}
+    <AvatarFallback className="bg-info text-info-foreground text-[11px] font-bold">
+      {name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}
+    </AvatarFallback>
+  </UiAvatar>
 )
 
 /**
@@ -22,17 +33,19 @@ export const Avatar = ({ name }: { name: string }) => (
  * tapping it opens the original at that address with the quote highlighted, plus feedback for the fact.
  * A quote the pipeline could not find in the file is marked unverified.
  */
-export function Src({ src }: { src: Source[] }) {
+export function Src({ src, className }: { src: Source[]; className?: string }) {
   const [open, setOpen] = useState<Source | null>(null)
   if (!src.length) return null
   return (
-    <span className="src">
+    <span className={cn('text-xs text-muted-foreground', className)}>
       {src.map((s, i) => (
         <Fragment key={i}>
           {i > 0 && ' · '}
-          <button type="button" className="src-link" onClick={() => setOpen(s)} aria-haspopup="dialog">
+          {/* one line of text, but a 44px tap area; data-where lets the chat find and point at this fact */}
+          <button type="button" data-where={s.where} onClick={() => setOpen(s)} aria-haspopup="dialog"
+            className="-my-3 inline-block px-0.5 py-3 text-left underline decoration-dotted underline-offset-3 hover:text-primary">
             {s.where}
-            {!s.ok && <span className="bad">{s.ref ? ' · unverified' : ' · not found in the package'}</span>}
+            {!s.ok && <span className="font-semibold text-danger-foreground">{s.ref ? ' · unverified' : ' · not found in the package'}</span>}
           </button>
         </Fragment>
       ))}
@@ -204,23 +217,25 @@ function SourceViewer({ s, onClose }: { s: Source; onClose: () => void }) {
   )
 }
 
-/** The white bar at the top of both screens. `children` sits after the Orbit mark; put a <span className="grow" /> to push items right. */
 /** The signed-in account executive, with the way back to the picker. */
 function Me() {
   const me = useMe()
   if (!me) return null
   return (
-    <span className="me">
-      <img src={me.photo_url} alt="" />
-      <span className="small">{me.name}</span>
-      <a className="small" href="#/signin" onClick={() => signOut()}>Switch user</a>
+    <span className="inline-flex items-center gap-2 text-xs">
+      <Avatar name={me.name} src={me.photo_url} />
+      <span>{me.name}</span>
+      <a className={cn(buttonVariants({ variant: 'link', size: 'sm' }), 'px-1')} href="#/signin" onClick={() => signOut()}>Switch user</a>
     </span>
   )
 }
 
+/** The white bar at the top of every screen. `children` sits after the Orbit mark; put a <span className="grow" /> to push items right. */
 export const TopBar = ({ children }: { children: ReactNode }) => (
-  <header className="topbar">
-    <a className="brand" href="#/" style={{ color: 'inherit', textDecoration: 'none' }}>Orbit</a>
+  <header className="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-1 md:gap-3 md:px-6">
+    <a className="inline-flex min-h-11 items-center gap-2 font-bold text-foreground no-underline" href="#/">
+      <span aria-hidden="true" className="size-6 rounded-md bg-primary" />Orbit
+    </a>
     {children}
     <Me />
   </header>

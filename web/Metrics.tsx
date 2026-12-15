@@ -12,7 +12,6 @@ import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, XAxis, YAxis } 
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import './brief.css'
-import './tailwind.css'
 
 type Corpus = Metrics['corpora'][number] & {}
 type Info = { what: string; how: string; good: string }
