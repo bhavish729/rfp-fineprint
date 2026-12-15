@@ -17,5 +17,5 @@ node -e 'new (require("node:sqlite").DatabaseSync)(process.argv[1]).exec(`VACUUM
 (cd "$dir" && pnpm install --frozen-lockfile --silent)
 
 echo "Ready: $dir (branch v2/$name)"
-echo "Run:   cd \"$dir\" && PORT=$((8787 + n)) VITE_PORT=$((5173 + n)) pnpm dev"
+echo "Run:   cd \"$dir\" && PORT=$((8787 + n)) API_PORT=$((8787 + n)) VITE_PORT=$((5173 + n)) pnpm dev"
 echo "Open:  http://127.0.0.1:$((5173 + n))"
