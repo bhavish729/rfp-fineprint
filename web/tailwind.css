@@ -1,9 +1,8 @@
 /* The one design system: Tailwind + shadcn tokens. Every screen and the CopilotKit chat read these.
-   legacy = the old hand-written styles.css, kept only until every screen has moved over: it beats preflight, loses to utilities. */
-@layer theme, base, legacy, components, utilities;
+*/
+@layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
-@import "./styles.css" layer(legacy);
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "tw-animate-css";
 
@@ -59,6 +58,9 @@
   * { border-color: var(--border); }
   body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 1.45; }
   :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  a { color: var(--primary); }
+  /* the quote the source viewer marks (quote.ts and the PDF text layer write <mark class="hl">) */
+  mark.hl { background: var(--highlight); color: inherit; border-radius: 2px; padding: 0 1px; }
 }
 
 /* What the chat just changed or pointed at: a ring that fades. Reduced motion keeps a still ring instead. */

@@ -11,7 +11,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Bar, BarChart, CartesianGrid, LabelList, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@/components/ui/chart'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import './brief.css'
 
 type Corpus = Metrics['corpora'][number] & {}
 type Info = { what: string; how: string; good: string }
@@ -106,17 +105,17 @@ export default function MetricsPage() {
   return (
     <>
       <TopBar>
-        <a href="#/">← All deals</a>
-        <span className="grow" />
-        <span className="muted small">System metrics</span>
+        <a className="inline-flex min-h-11 items-center" href="#/">← All deals</a>
+        <span className="flex-1" />
+        <span className="text-xs text-muted-foreground">System metrics</span>
       </TopBar>
-      <main className="tw mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
+      <main className="mx-auto flex max-w-5xl flex-col gap-4 p-4 sm:p-6">
         <div>
-          <h1>System metrics</h1>
-          <p className="muted small">Is the system getting better? Tap the <InfoIcon className="inline size-3.5 align-text-bottom" /> beside any number for what it means, how it is computed and what good looks like.</p>
+          <h1 className="text-[28px] font-bold tracking-tight">System metrics</h1>
+          <p className="m-0 text-xs text-muted-foreground">Is the system getting better? Tap the <InfoIcon className="inline size-3.5 align-text-bottom" /> beside any number for what it means, how it is computed and what good looks like.</p>
         </div>
-        {err && <div role="alert" className="pr-alert">{err}</div>}
-        {!m && !err && <p className="muted">Loading…</p>}
+        {err && <Alert variant="destructive"><AlertDescription className="text-danger-foreground">{err}</AlertDescription></Alert>}
+        {!m && !err && <p className="text-muted-foreground">Loading…</p>}
         {m && !m.available && (
           <Alert><AlertTitle>No retrieval results found</AlertTitle><AlertDescription>The rfp-rag experiment has not written its results (rfp-rag/out/results-acme.json). Run it to fill this page.</AlertDescription></Alert>
         )}
