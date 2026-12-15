@@ -7,6 +7,7 @@ import { LearnedList, PREFS_CHANGED } from './Profile.tsx'
 import { Logo } from './Dashboard.tsx'
 import { Avatar, Chip, Src, TopBar, type Tone } from './ui.tsx'
 import Chat, { SECTIONS, type Focus, type Section } from './Chat.tsx'
+import AskSelection from './AskSelection.tsx'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card, CardTitle } from '@/components/ui/card'
@@ -86,6 +87,8 @@ const Tile = ({ id: sec, title, hint, to, show, children }: { id?: string; title
     </div>
   </section>
 )
+/** Bulleted list for the overview cards; each li stays a list-item so the bullet shows. */
+const BULLETS = 'flex list-disc flex-col gap-2.5 pl-5 marker:text-muted-foreground'
 const Big = ({ children }: { children: ReactNode }) => <p className="text-2xl leading-tight font-bold tracking-tight tabular-nums">{children}</p>
 
 function AssignOwner({ topic, names, save }: { topic: string; names: string[]; save: (topic: string, who: string) => Promise<unknown> }) {
@@ -419,9 +422,11 @@ export default function BriefPage({ id }: { id: number }) {
                       } />
                     ))}
                   </div>
-                  {checks.map((k) => (
-                    <p key={k.id} className="line-clamp-3"><b>Check {k.id}:</b> {k.text}</p>
-                  ))}
+                  {checks.length > 0 && (
+                    <ul className={BULLETS}>
+                      {checks.map((k) => <li key={k.id}><span className="line-clamp-3"><b>Check {k.id}:</b> {k.text}</span></li>)}
+                    </ul>
+                  )}
                   <p className="mt-auto flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                     {priorities.map((l) => <Chip key={l} tone="red">{l}</Chip>)}
                     {b.fit.total > 0 && (b.fit.assessed === 0 ? `${b.fit.total} to pass, no capability data yet` : 'checked against sample Orbit data')}
@@ -454,13 +459,17 @@ export default function BriefPage({ id }: { id: number }) {
                 <Tile show={show} title="Things to watch" hint="Conflicts, moved dates and traps in the documents." to="unusual">
                   {b.watch.length ? (
                     <>
-                      {b.watch.slice(0, 3).map((w, i) => (
-                        <div key={i} data-row className="flex flex-col gap-0.5">
-                          {w.conflict && <Chip tone="red" className="self-start">Documents disagree</Chip>}
-                          <span className="line-clamp-2">{w.text}</span>
-                          <Src src={w.src} />
-                        </div>
-                      ))}
+                      <ul className={BULLETS}>
+                        {b.watch.slice(0, 3).map((w, i) => (
+                          <li key={i} data-row>
+                            <span className="line-clamp-2">{w.text}</span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-2">
+                              {w.conflict && <Chip tone="red">Documents disagree</Chip>}
+                              <Src src={w.src} />
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                       {b.watch.length > 3 && <p className="mt-auto text-xs text-muted-foreground">+{b.watch.length - 3} more</p>}
                     </>
                   ) : (
@@ -480,12 +489,14 @@ export default function BriefPage({ id }: { id: number }) {
                           </div>
                         ))}
                       </div>
-                      <ul className="flex flex-col divide-y">
+                      <ul className={BULLETS}>
                         {b.terms.slice(0, 3).map((t, i) => (
-                          <li key={i} data-row className="flex flex-wrap items-baseline gap-x-2 py-1.5">
-                            <Chip tone={t.owner === 'Legal' ? 'violet' : 'blue'}>{t.owner}</Chip>
-                            <span className="min-w-0 flex-[1_1_12rem]">{t.text}</span>
-                            <Src src={t.src} />
+                          <li key={i} data-row>
+                            <span>{t.text}</span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-2">
+                              <Chip tone={t.owner === 'Legal' ? 'violet' : 'blue'}>{t.owner}</Chip>
+                              <Src src={t.src} />
+                            </span>
                           </li>
                         ))}
                       </ul>
@@ -499,12 +510,12 @@ export default function BriefPage({ id }: { id: number }) {
                 <Tile show={show} title="Who is buying" hint="The groups at the buyer and what to lead with for each." to="plan">
                   {b.groups.length ? (
                     <>
-                      <ul className="flex flex-col gap-2">
+                      <ul className={BULLETS}>
                         {b.groups.map((g, i) => (
-                          <li key={i} className="flex min-w-0 flex-col">
-                            <b>{g.name}</b>
-                            <span>{g.wants}</span>
-                            <span className="text-muted-foreground">Lead with: {g.lead_with}</span>
+                          <li key={i} className="min-w-0">
+                            <b className="block">{g.name}</b>
+                            <span className="block">{g.wants}</span>
+                            <span className="block text-muted-foreground">Lead with: {g.lead_with}</span>
                           </li>
                         ))}
                       </ul>
@@ -759,6 +770,7 @@ export default function BriefPage({ id }: { id: number }) {
             </div>
           </div>
         </main>
+        <AskSelection root={main} onAsk={() => setChatOpen(true)} />
 
         {/* one chat, never unmounted (a pending Approve card lives in it): beside the page on a laptop, a full screen on a phone */}
         <aside id="chat" aria-label="Ask about this RFP" className={cn('chat-pane flex min-h-0 flex-col max-md:fixed max-md:inset-0 max-md:z-40', !chatOpen && 'max-md:hidden')}>

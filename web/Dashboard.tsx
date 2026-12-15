@@ -61,12 +61,18 @@ const TILE = {
   blue: 'border-t-primary bg-info text-info-foreground',
   none: 'border-t-success-foreground bg-card text-foreground',
 }
-const Tile = ({ n, label, tone }: { n: number; label: string; tone: keyof typeof TILE }) => (
-  <div className={cn('flex flex-col rounded-xl border border-t-4 px-3 py-2.5 shadow-sm tabular-nums', TILE[tone])}>
-    <b className="text-3xl leading-none tracking-tight">{n}</b>
-    <span className="mt-1 text-xs leading-tight text-foreground/80">{label}</span>
-  </div>
+/** A count that says what it is about: the number, then the one thing behind it, and a tap to where it lives. */
+const Tile = ({ n, label, tone, detail, href }: { n: number; label: string; tone: keyof typeof TILE; detail: ReactNode; href: string }) => (
+  // hash routing: in-page targets scroll instead of changing the route
+  <a href={href} onClick={href.startsWith('#/') ? undefined : (e) => (e.preventDefault(), document.getElementById(href.slice(1))?.scrollIntoView({ behavior: 'smooth' }))} className={cn('flex min-w-0 flex-col rounded-xl border border-t-4 px-3 py-2.5 text-inherit no-underline shadow-sm tabular-nums transition-shadow hover:shadow-md', TILE[tone])}>
+    <span className="flex items-baseline gap-1.5">
+      <b className="text-3xl leading-none tracking-tight">{n}</b>
+      <span className="text-sm leading-tight font-semibold">{label}</span>
+    </span>
+    <span className="mt-1.5 line-clamp-2 text-xs leading-snug text-foreground/80">{detail}</span>
+  </a>
 )
+const short = (name: string) => name.replace(/\s+(Corporation|Corp\.?|Co\.?|Inc\.?|Ltd\.?|LLC)$/i, '')
 
 export default function Dashboard() {
   const [data, setData] = useState<DashboardData | null>(null)
@@ -114,10 +120,10 @@ export default function Dashboard() {
     <li key={d.deal.id + d.key} className={cn('flex items-start gap-1 border-t py-2.5 first:border-t-0', !d.vendor_action && 'text-foreground/80')}>
       {d.vendor_action ? (
         // a 44px tap area around a 24px box
-        <label className="-my-1 -ml-3 flex size-11 flex-none cursor-pointer items-center justify-center" title="Mark done">
+        <label className="-my-1 -ml-2 flex size-11 flex-none cursor-pointer items-center justify-center" title="Mark done">
           <Checkbox className="size-6 bg-card" checked={d.done} aria-label={`Done: ${d.name}, ${d.deal.name}`} onCheckedChange={(v) => tick(d, v === true)} />
         </label>
-      ) : <span className="-ml-3 w-11 flex-none" aria-hidden="true" />}
+      ) : <span className="-ml-2 w-11 flex-none" aria-hidden="true" />}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <b className="text-[15px] [overflow-wrap:anywhere]">{d.name}</b>
@@ -140,9 +146,13 @@ export default function Dashboard() {
     </li>
   )
 
-  const overdueN = open.filter((d) => d.overdue).length
-  const weekN = open.filter((d) => d.vendor_action && !d.overdue && d.days <= 7).length
+  const overdue = open.filter((d) => d.overdue)
+  const overdueN = overdue.length
+  const weekRows = open.filter((d) => d.vendor_action && !d.overdue && d.days <= 7)
+  const weekN = weekRows.length
   const questions = data?.deals.reduce((n, d) => n + d.open_questions, 0) ?? 0
+  const asks = [...(data?.deals ?? [])].filter((d) => d.open_questions).sort((a, b) => b.open_questions - a.open_questions)
+  const oldest = overdue[0], next = weekRows[0]
   const ADD = <FilePick busy={busy} onChange={upload} label="+ New RFP" busyLabel="Uploading…" variant="default" />
 
   return (
@@ -178,9 +188,12 @@ export default function Dashboard() {
           <>
             <div className="relative grid grid-cols-3 gap-2">
               <span className="sr-only" role="status">{overdueN} overdue, {weekN} for you in the next 7 days, {questions} open questions</span>
-              <Tile n={overdueN} label="overdue" tone={overdueN ? 'red' : 'none'} />
-              <Tile n={weekN} label="for you in 7 days" tone={weekN ? 'amber' : 'none'} />
-              <Tile n={questions} label="open questions" tone="blue" />
+              <Tile n={overdueN} label="overdue" tone={overdueN ? 'red' : 'none'} href="#now-h"
+                detail={oldest ? <><b>{oldest.name}</b> · {short(oldest.deal.name)} · {-oldest.days}d late</> : 'Nothing missed'} />
+              <Tile n={weekN} label="due this week" tone={weekN ? 'amber' : 'none'} href="#week-h"
+                detail={next ? <>Next: <b>{next.name}</b> · {short(next.deal.name)} · {inDays(next.days)}</> : 'Nothing due from you'} />
+              <Tile n={questions} label="open questions" tone="blue" href={asks[0] ? `#/p/${asks[0].id}` : '#win-h'}
+                detail={asks.length ? asks.map((d) => `${short(d.name)} ${d.open_questions}`).join(' · ') + ' · for your team' : 'No open questions'} />
             </div>
 
             {data.pending.map((p) => (
@@ -199,7 +212,7 @@ export default function Dashboard() {
                   return (
                     <Button key={d?.id ?? 'all'} type="button" variant={on ? 'default' : 'outline'} aria-pressed={on} className="rounded-full pl-2 pr-3.5"
                       onClick={() => setOnly(d && only !== d.id ? d.id : null)}>
-                      {d ? <><Logo name={d.name} id={d.id} size="xs" />{d.name.replace(/\s+(Corporation|Corp\.?|Co\.?|Inc\.?|Ltd\.?|LLC)$/i, '')}</> : <span className="pl-1.5">All deals</span>}
+                      {d ? <><Logo name={d.name} id={d.id} size="xs" />{short(d.name)}</> : <span className="pl-1.5">All deals</span>}
                     </Button>
                   )
                 })}
