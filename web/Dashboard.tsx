@@ -20,7 +20,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const COLORS = ['#1d4ed8', '#6d28d9', '#0f766e', '#b45309', '#be185d', '#4338ca'] // dark enough for white initials at 4.5:1
 const LOGO = { xs: 'size-5 rounded-md text-[9px]', sm: 'size-[22px] rounded-md text-[10px]', md: 'size-11 rounded-xl text-base' }
 /** A generated logo tile (initials on the deal's colour). Real logos are not available offline and Acme/Globex are placeholders. */
-function Logo({ name, id, size = 'md' }: { name: string; id: number; size?: 'xs' | 'sm' | 'md' }) {
+export function Logo({ name, id, size = 'md' }: { name: string; id: number; size?: 'xs' | 'sm' | 'md' }) {
   const c = COLORS[id % COLORS.length]
   const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
   return <span className={cn('inline-flex flex-none items-center justify-center font-extrabold tracking-wide text-white shadow-sm', LOGO[size])} style={{ background: `linear-gradient(135deg, ${c}, ${c}b3)` }} aria-hidden="true">{ini}</span>

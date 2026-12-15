@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, MessageCircle, TriangleAlert } from 'lucide-react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
 import { PREFS_CHANGED } from './Profile.tsx'
+import { Logo } from './Dashboard.tsx'
 import { Avatar, Chip, Src, TopBar, type Tone } from './ui.tsx'
 import Chat, { SECTIONS, type Focus, type Section } from './Chat.tsx'
 import { Badge } from '@/components/ui/badge'
@@ -26,7 +27,6 @@ const VIEWS = {
 } as const
 type View = keyof typeof VIEWS
 const BAR = ['bg-primary', 'bg-primary/80', 'bg-primary/60', 'bg-primary/45', 'bg-primary/30', 'bg-primary/20']
-const LOGO = ['bg-warning text-warning-foreground', 'bg-success text-success-foreground', 'bg-learned text-learned-foreground', 'bg-danger text-danger-foreground']
 const BAR_COLORS = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3']
 
 /** How soon: red within a week, amber within three, grey after. One rule for every countdown on the page. */
@@ -329,8 +329,8 @@ export default function BriefPage({ id }: { id: number }) {
             {/* the buyer and the section row stay put while a section scrolls under them (phone: the row only, and opening a section returns to the top) */}
             <div className="z-10 bg-background max-md:contents md:sticky md:top-0 md:-mx-6 md:px-6">
             <header id="sec-buyer" className="flex gap-3 md:pt-4">
-              {/* a monogram stands in for the buyer's logo: the RFP package carries no logo file */}
-              <span aria-hidden="true" className={cn('grid size-12 flex-none place-items-center rounded-xl text-xl font-bold', LOGO[buyer.length % LOGO.length])}>{buyer[0]}</span>
+              {/* the same generated logo tile the deal has on the dashboard */}
+              <Logo name={p.name} id={id} />
               <div className="flex min-w-0 flex-col">
                 <div className="flex flex-wrap items-baseline gap-x-3">
                   <h1 className="text-2xl leading-tight font-bold tracking-tight">{buyer}</h1>

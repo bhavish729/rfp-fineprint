@@ -13,24 +13,26 @@
    learned = came from the AE's own preferences, info = Deal Desk / in progress. */
 :root,
 [data-copilotkit][data-copilotkit] {
-  --radius: 0.75rem;
-  --background: #fafafa; --foreground: #09090b;
-  --card: #fff; --card-foreground: #09090b;
-  --popover: #fff; --popover-foreground: #09090b;
-  --primary: #2563eb; --primary-foreground: #fff;
-  --secondary: #f4f4f5; --secondary-foreground: #27272a;
-  --muted: #f4f4f5; --muted-foreground: #52525b;
-  --accent: #f4f4f5; --accent-foreground: #09090b;
-  --destructive: #be123c; --destructive-foreground: #fff;
-  --border: #e4e4e7; --input: #d4d4d8; --ring: #2563eb;
-  --chart-1: #2563eb; --chart-2: #7c3aed; --chart-3: #d97706;
-  --warning: #fef3c7; --warning-foreground: #92400e; --warning-strong: #f59e0b;
-  --success: #d1fae5; --success-foreground: #065f46;
-  --danger: #ffe4e6; --danger-foreground: #9f1239;
-  --learned: #ede9fe; --learned-foreground: #5b21b6;
-  --info: #dbeafe; --info-foreground: #1e40af;
-  --highlight: #fde68a;
-  --inverse: #09090b; --inverse-foreground: #fff; --inverse-muted: #d4d4d8;
+  /* Generated with Foundry (hifoundry.vercel.app) on 2026-12-16 from primary #2563EB, SaaS, soft corners; see DESIGN.md.
+     Its 500 shades are too light for text on white, so text and solid fills use the 600-800 steps. */
+  --radius: 0.5rem;
+  --background: #f7f7f8; --foreground: #232325;
+  --card: #fff; --card-foreground: #232325;
+  --popover: #fff; --popover-foreground: #232325;
+  --primary: #1854d8; --primary-foreground: #fff;
+  --secondary: #efeff0; --secondary-foreground: #383a3d;
+  --muted: #efeff0; --muted-foreground: #5f6268;
+  --accent: #efeff0; --accent-foreground: #232325;
+  --destructive: #c92a2a; --destructive-foreground: #fff;
+  --border: #dcdddf; --input: #c4c6ca; --ring: #1854d8;
+  --chart-1: #306ae8; --chart-2: #5330e8; --chart-3: #f69e23;
+  --warning: #fdefd8; --warning-foreground: #8a4b08; --warning-strong: #f69e23;
+  --success: #dcf7e7; --success-foreground: #136b3a;
+  --danger: #fde8e8; --danger-foreground: #9b1c1c;
+  --learned: #eae7f8; --learned-foreground: #3418af;
+  --info: #e7ecf8; --info-foreground: #193b85;
+  --highlight: #f1f39b;
+  --inverse: #232325; --inverse-foreground: #fff; --inverse-muted: #dcdddf;
 }
 @theme inline {
   --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; /* system font: nothing fetched from the network */
