@@ -100,3 +100,14 @@
 }
 .chat-pane .copilotKitInput, .chat-pane .copilotKitInput textarea { color: #09090b; }
 .chat-pane .copilotKitMessage [class*="cpk:bg-transparent"] button { color: #dbeafe; }
+/* Starter questions: CopilotKit draws them 28px tall, 11px and on one line. Here they are 44px tap targets that wrap inside the pane. */
+.chat-pane [data-testid="copilot-suggestion"] {
+  height: auto; min-height: 44px; max-width: 100%; padding: 8px 14px; border-radius: 22px;
+  font-size: 14px; line-height: 1.3; text-align: left; white-space: normal;
+  background: var(--muted); border-color: var(--border);
+}
+.chat-pane [data-testid="copilot-suggestion"]:hover { background: var(--accent); }
+.chat-pane [data-testid="copilot-suggestion"] * { white-space: normal; min-width: 0; }
+/* CopilotKit's placeholder and attach icon are light greys (3.5:1 and 2.6:1 on white); these are 7:1. */
+.chat-pane .copilotKitInput textarea::placeholder { color: #52525b; opacity: 1; }
+.chat-pane .copilotKitInput button { color: #3f3f46; }

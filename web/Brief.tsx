@@ -245,9 +245,9 @@ export default function BriefPage({ id }: { id: number }) {
     groups: (
       <Block key="groups" id="sec-wants" title={`Who wants what at ${buyer}`} aside={mover('groups')}>
         {b.groups.length ? (
-          <div className="grid gap-3 pt-2 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
+          <div className="grid gap-x-6 gap-y-4 pt-2 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
             {b.groups.map((g, i) => (
-              <div key={i} data-row className="flex flex-col gap-1.5 rounded-lg border p-3">
+              <div key={i} data-row className="flex flex-col gap-1.5">
                 <span aria-hidden="true" className={cn('h-1 w-10 rounded-full', BAR_COLORS[i % 3])} />
                 <b>{g.name}</b>
                 <span className="text-xs text-muted-foreground">{g.size}</span>
@@ -317,9 +317,9 @@ export default function BriefPage({ id }: { id: number }) {
       </TopBar>
 
       <div className="md:grid md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_clamp(340px,34vw,480px)]">
-        <main ref={main} className="@container min-w-0 p-4 pb-24 md:overflow-y-auto md:px-6 md:py-4">
+        <main ref={main} className="@container min-w-0 p-4 pb-24 md:overflow-y-auto md:px-6 md:pt-0 md:pb-6">
           <div className="mx-auto flex max-w-[900px] flex-col gap-3">
-            <header id="sec-buyer" className="flex flex-col">
+            <header id="sec-buyer" className="flex flex-col md:pt-4">
               <div className="flex flex-wrap items-baseline gap-x-3">
                 <h1 className="text-2xl leading-tight font-bold tracking-tight">{buyer}</h1>
                 {b.buyer?.rfp_reference && <span className="text-xs text-muted-foreground">{b.buyer.rfp_reference}</span>}
@@ -367,7 +367,7 @@ export default function BriefPage({ id }: { id: number }) {
                     <div data-row className="flex flex-col gap-0.5">
                       <p className="flex items-baseline gap-2">
                         <span className="text-5xl leading-none font-bold tracking-tight text-warning-strong tabular-nums">{hero.days}</span>
-                        <span className="text-base font-semibold">{hero.days === 1 ? 'day' : 'days'} left</span>
+                        <span className="text-base font-semibold">{hero.days === 0 ? 'days left: due today' : hero.days === 1 ? 'day left' : 'days left'}</span>
                       </p>
                       <b className="pt-1 text-base leading-snug">{hero.name}</b>
                       <span>{weekday(hero)}{hero.ae}{hero.ae !== hero.client && ` ${b.zones.ae.label}`}</span>
@@ -409,7 +409,7 @@ export default function BriefPage({ id }: { id: number }) {
                   <Big>
                     {b.fit.total === 0 ? 'None found' : b.fit.assessed === 0 ? 'Not assessed' : b.fit.met === b.fit.total ? `All ${b.fit.total} met` : `${b.fit.met} of ${b.fit.total} met`}
                   </Big>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-x-1.5 gap-y-3 py-1">
                     {b.fit.items.map((k) => (
                       <Src key={k.id} src={k.src} label={
                         <Chip tone={b.fit.assessed === 0 ? 'grey' : k.status === 'Met' ? 'green' : 'amber'} className="h-7 px-2.5 text-xs font-semibold">{k.id}</Chip>
@@ -453,7 +453,7 @@ export default function BriefPage({ id }: { id: number }) {
                       {b.watch.slice(0, 2).map((w, i) => (
                         <div key={i} data-row className="flex flex-col gap-0.5">
                           {w.conflict && <Chip tone="red" className="self-start">Documents disagree</Chip>}
-                          <span className="line-clamp-2">{w.text}</span>
+                          <span className={w.conflict ? 'line-clamp-2' : 'line-clamp-1'}>{w.text}</span>
                           <Src src={w.src} />
                         </div>
                       ))}

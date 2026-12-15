@@ -172,7 +172,7 @@ function Inner({ proposalId, brief, reload, focus, onClose }: Props) {
         </div>
         <Button variant="secondary" size="sm" className="md:hidden" onClick={onClose}>Back to brief</Button>
       </header>
-      {!!chips?.learned && (
+      {!!chips?.learned && agent.messages.length === 0 && (
         <div className="flex flex-none items-center gap-2 px-4 text-xs text-muted-foreground">
           <span className="flex-1">Starter questions: what you ask most</span>
           <Button variant="ghost" size="sm" onClick={() => api.clearChat().then(loadChips)}>Clear history</Button>
