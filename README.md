@@ -47,3 +47,13 @@ Only calls to the Claude API: the package text when a brief is built, and the br
 **The hosted demo has no login.** Anyone with the address can read the briefs, upload files and spend the Claude key through the chat. To put a shared password back, pass `APP_PASSWORD` to the container in place of `OPEN_ACCESS` in `worker/index.ts` (the app then asks for user name `demo` and that password).
 
 The hosted copy is not "local only": files and briefs live on Cloudflare. Its disk is wiped when the container sleeps (after an idle hour) or when the key changes; it then starts again from the demo data in `seed/`, which `pnpm seed` copies from the local database.
+
+## Parallel work without breaking the demo
+
+The demo runs from this folder on `main` (UI 5173, API 8787, `data/`). Give any other piece of work its own copy:
+
+```bash
+scripts/worktree.sh dashboard 1
+```
+
+That makes `../rfp-brief-dashboard` on branch `v2/dashboard` with its own copy of the database, links the same `.env` (the key is never copied), installs packages, and prints the command to run it on UI `5173+n` / API `8787+n`. Merge the branch into `main` when the work is approved; remove it with `git worktree remove ../rfp-brief-dashboard`.

@@ -1,2 +1,4 @@
 allowBuilds:
   "@scarf/scarf": false
+  esbuild: false # same as main has always run: skipped
+  workerd: false
