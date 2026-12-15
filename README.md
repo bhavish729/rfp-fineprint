@@ -31,6 +31,7 @@ Only calls to the Claude API: the package text when a brief is built, and the br
 ## Known limits
 
 - PDFs are cited by page, and scanned PDFs are not read (no OCR).
+- A package is limited to 50 files. A 160-file package (`node fixtures/make-stress-package.ts`) is parsed and opened correctly in the viewer, but the upload is refused. Files of the same name in different folders get the same short label.
 - Knock-outs come from the Priority column of a requirements sheet. A package with no sheet (a deck or a document on its own) uses the pass-or-fail items the document states, each with a checked quote.
 - PowerPoint is cited by slide. A table on a slide is read row by row. Speaker notes and text inside pictures are not read.
 - Markdown and text files are cited by heading, or by line numbers when there is no heading. CSV is cited by row.
