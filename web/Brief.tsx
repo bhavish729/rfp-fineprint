@@ -1,7 +1,7 @@
 // The brief Daniel reads between calls. "At a glance" is the 20% that drives his decisions, drawn rather than listed:
 // every date in one band, then six tiles. Every other section is one click away in the row of tabs, and the chat holds the rest.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, ArrowRight, ArrowUp, MessageCircle } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, Copy, MessageCircle } from 'lucide-react'
 import { api, type Brief, type ProposalDetail } from './api.ts'
 import { PREFS_CHANGED } from './Profile.tsx'
 import { Avatar, Chip, Src, TopBar } from './ui.tsx'
@@ -21,7 +21,7 @@ const VIEWS = {
   scoring: 'Scoring',
   unusual: 'Things to watch',
   plan: 'Terms and buyers',
-  questions: 'Team questions',
+  questions: 'Questions',
   about: 'About',
 } as const
 type View = keyof typeof VIEWS
@@ -37,7 +37,7 @@ const where = (src: { where: string }[]) => src.map((s) => s.where).join(', ')
 /** One source link per address, for a tile whose facts share a source. */
 const uniq = <T extends { where: string }>(src: T[]) => src.filter((s, i) => src.findIndex((x) => x.where === s.where) === i)
 
-function CopyBtn({ text, label, primary }: { text: string; label: string; primary?: boolean }) {
+function CopyBtn({ text, label, primary, icon }: { text: string; label: string; primary?: boolean; icon?: boolean }) {
   const [copied, setCopied] = useState(false)
   const copy = () =>
     navigator.clipboard.writeText(text).then(() => {
@@ -45,8 +45,8 @@ function CopyBtn({ text, label, primary }: { text: string; label: string; primar
       setTimeout(() => setCopied(false), 1500)
     })
   return (
-    <Button type="button" size="sm" variant={primary ? 'default' : 'outline'} onClick={copy}>
-      {copied ? 'Copied' : label}
+    <Button type="button" size={icon ? 'icon' : 'sm'} variant={primary ? 'default' : 'outline'} onClick={copy} aria-label={icon ? (copied ? 'Copied' : label) : undefined} title={icon ? label : undefined}>
+      {icon ? (copied ? <Check /> : <Copy />) : copied ? 'Copied' : label}
     </Button>
   )
 }
@@ -310,7 +310,7 @@ export default function BriefPage({ id }: { id: number }) {
   const pane = (v: View) => ({ 'data-view': v, hidden: view !== v, className: 'flex flex-col gap-3' })
 
   return (
-    <div className="flex flex-col md:h-dvh">
+    <div className="brief-page flex flex-col md:h-dvh">
       <TopBar brief={b} proposalId={id}>
         <span className="text-muted-foreground">
           <a className="hidden text-muted-foreground underline-offset-4 hover:underline md:inline" href="#/">Your deals</a>
@@ -383,8 +383,9 @@ export default function BriefPage({ id }: { id: number }) {
                       <div className="flex flex-wrap items-center gap-3">
                         {done(hero, 'text-foreground')}
                         {b.contacts[0]?.email && (
-                          <a className={buttonVariants({ variant: 'outline', size: 'sm' })}
-                            href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${hero.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}>Draft email</a>
+                          <Button asChild variant="outline" size="sm">
+                            <a href={`mailto:${b.contacts[0].email}?subject=${encodeURIComponent(`${hero.name} - ${b.buyer?.rfp_reference ?? ''}`)}`}>Draft email</a>
+                          </Button>
                         )}
                       </div>
                     </div>
@@ -612,7 +613,7 @@ export default function BriefPage({ id }: { id: number }) {
                         <Src src={k.src} />
                       </span>
                       <span className="min-w-0 flex-[1_1_16rem] [overflow-wrap:anywhere]">{k.text}</span>
-                      {checks.includes(k) && <CopyBtn label="Copy for your SE" text={`${k.id} (${k.priority}): ${k.text} (${where(k.src)}). Can we meet this?`} />}
+                      {checks.includes(k) && <CopyBtn icon label="Copy for your SE" text={`${k.id} (${k.priority}): ${k.text} (${where(k.src)}). Can we meet this?`} />}
                     </Row>
                   ))
                 ) : (
@@ -736,7 +737,7 @@ export default function BriefPage({ id }: { id: number }) {
                   <Empty>Nothing yet. Tell the chat what to change and it will remember.</Empty>
                 )}
               </Block>
-              <Block id="sec-sources" title="Sources read" aside={<a className={buttonVariants({ variant: 'outline', size: 'sm' })} href={`#/proposals/${id}`}>RFP package</a>}>
+              <Block id="sec-sources" title="Sources read" aside={<Button asChild variant="outline" size="sm"><a href={`#/proposals/${id}`}>RFP package</a></Button>}>
                 {b.files.map((f, i) => (
                   <Row key={i}>
                     <b>{f.label}</b>

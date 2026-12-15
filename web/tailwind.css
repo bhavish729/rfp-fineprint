@@ -83,3 +83,10 @@
 /* CopilotKit's placeholder and attach icon are light greys (3.5:1 and 2.6:1 on white); these are 7:1. */
 .chat-pane .copilotKitInput textarea::placeholder { color: #52525b; opacity: 1; }
 .chat-pane .copilotKitInput button { color: #3f3f46; }
+
+/* Brief page and its chat, laptop only: buttons are 32px so they sit in a line of text. On a phone they keep the 44px tap target. */
+@media (min-width: 768px) {
+  .brief-page :is(main, aside) [data-slot="button"]:is([data-size="sm"], [data-size="default"]) { height: 2rem; min-height: 0; font-size: 13px; }
+  .brief-page :is(main, aside) [data-slot="button"]:is([data-size="sm"], [data-size="default"]):not([data-variant="link"]) { padding-inline: 0.625rem; }
+  .brief-page :is(main, aside) [data-slot="button"][data-size="icon"] { width: 2rem; height: 2rem; }
+}

@@ -16,7 +16,7 @@ import { api, type Brief, type PrefRow, type Source } from './api.ts'
 import { BLOCK, PREFS_CHANGED } from './Profile.tsx'
 import { Chip, Src } from './ui.tsx'
 import { useMe } from './user.ts'
-import { Button, buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -237,7 +237,7 @@ function Draft({ args }: { args: Partial<{ to: string; subject: string; body: st
       <div className="font-semibold">{subject}</div>
       <div className="whitespace-pre-wrap">{body}</div>
       <div className="flex flex-wrap gap-2">
-        <a className={buttonVariants({ variant: 'outline', size: 'sm' })} href={mailto}>Open in email</a>
+        <Button asChild variant="outline" size="sm"><a href={mailto}>Open in email</a></Button>
         <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`).then(() => setCopied(true))}>
           {copied ? 'Copied' : 'Copy'}
         </Button>
