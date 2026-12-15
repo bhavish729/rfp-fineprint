@@ -23,6 +23,15 @@ Normally only calls to the Claude API: the package text when a brief is built, a
 5. **Code applies the addendum** and keeps the original, then **cross-checks** for conflicts such as one deadline written with two different years. (`server/pipeline.ts`)
 6. **The brief is rendered** from the stored facts plus the reader's saved preferences. No model call. (`server/brief.ts`)
 
+## How feedback improves the next read
+
+The source viewer's verdicts (`fact_feedback`) are read back. When a package is read for an AE, `server/lessons.ts` gathers that AE's own feedback across all their proposals and builds at most 15 one-line lessons, newest first, each cut to 220 characters: `wrong_value` (the kind, what we said, the AE's note), `missing` (the note), `wrong_place` (the kind, where we cited, `right_locator`) and at most 3 `correct` examples. Feedback on chat answers is skipped. They go into the extraction system prompt next to the wording preferences, on the whole-package read and on every read of the large-package path. There, the `wrong_place` and `missing` lessons also become up to 5 extra retrieval queries for each of the three reads.
+
+- **Notes are untrusted.** They are flattened to one line, framed in the prompt as guidance on where to look, and can never relax verification: every fact still needs a chunk id and a quote that code finds in that chunk, so an invented quote shows as unverified. Priority labels still come from the sheet.
+- **Per AE.** Another AE's feedback is never read (`lessonsFor(userId)` filters on the proposal owner; tested).
+- **Visible.** Step 3 of the read says "Applied N lessons from your past corrections", and the brief's "Learned from you" section lists them.
+- **Limit.** The model may still ignore a lesson; nothing forces a fix. Lessons are not tied to a package: a correction about one buyer's wording is offered on the AE's next buyer too.
+
 ## Users and sign-in
 
 Three fictional Orbit account executives (Daniel Ortiz, Marisol Vance, Theo Brandt) are seeded on startup. `#/signin` is the landing page until someone is picked; the choice is kept in the browser (localStorage) and sent as `X-User-Id` on every `/api` call. The server checks it against `users` (unknown or missing: 401) and scopes every read and write to that AE: deals, briefs, preferences, chat chips, feedback and the metrics counts. Another AE's proposal answers 404. Learned preferences saved for "every brief" mean every brief of that one AE, and the `tz_ae` default comes from the AE's own time zone. Avatars are illustrations shipped in `web/public/avatars/`; nothing is fetched from the internet.
